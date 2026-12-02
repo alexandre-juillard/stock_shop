@@ -6,6 +6,6 @@ import java.util.UUID;
 
 public record CreateProductRequest(
     @NotBlank(message = "{validation.product.name.required}") String name,
-    @NotNull(message = "{validation.product.categoryId.required}") UUID categoryId,
+    UUID categoryId,
     @NotNull(message = "{validation.product.quantityTypeId.required}") UUID quantityTypeId,
     @NotNull(message = "{validation.product.baseUnitId.required}") UUID baseUnitId) {}

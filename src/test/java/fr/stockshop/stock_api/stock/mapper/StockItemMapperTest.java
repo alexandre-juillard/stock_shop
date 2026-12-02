@@ -160,7 +160,7 @@ class StockItemMapperTest {
   void toResponseMapsNestedProductSummary() {
     StockItem item = stockItem(BigDecimal.TEN, null, null);
     CategoryResponse categoryResponse =
-        new CategoryResponse(category.getId(), category.getName(), category.getColor());
+        new CategoryResponse(category.getId(), category.getName(), category.getColor(), false);
     QuantityUnitResponse unitResponse =
         new QuantityUnitResponse(baseUnit.getId(), "kg", "Kilogramme", BigDecimal.ONE, true);
     when(categoryMapper.toResponse(category)).thenReturn(categoryResponse);

@@ -2,6 +2,7 @@ package fr.stockshop.stock_api.product.service;
 
 import fr.stockshop.stock_api.category.entity.Category;
 import fr.stockshop.stock_api.category.repository.CategoryRepository;
+import fr.stockshop.stock_api.category.service.CategoryService;
 import fr.stockshop.stock_api.common.storage.ProductPhotoStorageService;
 import fr.stockshop.stock_api.exception.CategoryNotFoundException;
 import fr.stockshop.stock_api.exception.ProductNameAlreadyExistsException;
@@ -37,6 +38,7 @@ public class ProductService {
 
   private final ProductRepository productRepository;
   private final CategoryRepository categoryRepository;
+  private final CategoryService categoryService;
   private final QuantityTypeRepository quantityTypeRepository;
   private final QuantityUnitRepository quantityUnitRepository;
   private final ProductMapper productMapper;
@@ -78,9 +80,11 @@ public class ProductService {
     }
 
     Category category =
-        categoryRepository
-            .findByIdAndUser(request.categoryId(), currentUser)
-            .orElseThrow(() -> new CategoryNotFoundException(request.categoryId()));
+        request.categoryId() == null
+            ? categoryService.obtenirCategorieParDefaut(currentUser)
+            : categoryRepository
+                .findByIdAndUser(request.categoryId(), currentUser)
+                .orElseThrow(() -> new CategoryNotFoundException(request.categoryId()));
 
     QuantityType quantityType =
         quantityTypeRepository

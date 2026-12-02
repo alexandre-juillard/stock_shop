@@ -46,6 +46,11 @@ public class Category {
   @Column(nullable = false, length = 7)
   private String color;
 
+  /** Catégorie "Sans catégorie" de l'utilisateur : unique, non supprimable. */
+  @Builder.Default
+  @Column(name = "is_default", nullable = false)
+  private boolean defaultCategory = false;
+
   @CreationTimestamp
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;

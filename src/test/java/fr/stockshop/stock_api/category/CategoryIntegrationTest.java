@@ -43,7 +43,8 @@ class CategoryIntegrationTest {
   private final ObjectMapper objectMapper = new ObjectMapper();
 
   @Test
-  void getCategoriesReturnsOnlyCurrentUserCategoriesSortedAlphabetically() throws Exception {
+  void getCategoriesReturnsDefaultFirstThenCurrentUserCategoriesSortedAlphabetically()
+      throws Exception {
     String ownerEmail = "categories-owner-" + UUID.randomUUID() + "@test.fr";
     String ownerAccessToken = registerActivateAndLogin(ownerEmail);
     User owner = userRepository.findByEmail(ownerEmail).orElseThrow();
@@ -60,9 +61,10 @@ class CategoryIntegrationTest {
     mockMvc
         .perform(get("/api/categories").header("Authorization", "Bearer " + ownerAccessToken))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$[0].name").value("epices"))
-        .andExpect(jsonPath("$[1].name").value("fruits"))
-        .andExpect(jsonPath("$.length()").value(2));
+        .andExpect(jsonPath("$[0].isDefault").value(true))
+        .andExpect(jsonPath("$[1].name").value("epices"))
+        .andExpect(jsonPath("$[2].name").value("fruits"))
+        .andExpect(jsonPath("$.length()").value(3));
   }
 
   @Test
@@ -143,7 +145,7 @@ class CategoryIntegrationTest {
   }
 
   @Test
-  void deleteCategoryCascadesToRelatedData() throws Exception {
+  void deleteCategoryMovesProductsToDefaultCategory() throws Exception {
     String email = "categories-cascade-" + UUID.randomUUID() + "@test.fr";
     String accessToken = registerActivateAndLogin(email);
     UUID userId = userRepository.findByEmail(email).orElseThrow().getId();
@@ -223,11 +225,42 @@ class CategoryIntegrationTest {
         .andExpect(status().isNoContent());
 
     assertThat(countById("categories", categoryId)).isZero();
-    assertThat(countById("products", productId)).isZero();
-    assertThat(countById("stock_items", stockItemId)).isZero();
-    assertThat(countById("shopping_list_items", shoppingItemId)).isZero();
-    assertThat(countById("recipes", recipeId)).isZero();
-    assertThat(countById("recipe_ingredients", recipeIngredientId)).isZero();
+    assertThat(countById("products", productId)).isOne();
+    assertThat(countById("stock_items", stockItemId)).isOne();
+    assertThat(countById("shopping_list_items", shoppingItemId)).isOne();
+    assertThat(countById("recipes", recipeId)).isOne();
+    assertThat(countById("recipe_ingredients", recipeIngredientId)).isOne();
+
+    Boolean produitDansCategorieParDefaut =
+        jdbcTemplate.queryForObject(
+            "select c.is_default from products p join categories c on c.id = p.category_id"
+                + " where p.id = ?",
+            Boolean.class,
+            productId);
+    assertThat(produitDansCategorieParDefaut).isTrue();
+  }
+
+  @Test
+  void defaultCategoryIsCreatedAtRegistrationAndCannotBeDeleted() throws Exception {
+    String accessToken =
+        registerActivateAndLogin("categories-default-" + UUID.randomUUID() + "@test.fr");
+
+    String listResponse =
+        mockMvc
+            .perform(get("/api/categories").header("Authorization", "Bearer " + accessToken))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].isDefault").value(true))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    String defaultCategoryId = objectMapper.readTree(listResponse).get(0).get("id").asText();
+
+    mockMvc
+        .perform(
+            delete("/api/categories/" + defaultCategoryId)
+                .header("Authorization", "Bearer " + accessToken))
+        .andExpect(status().isConflict());
   }
 
   @Test

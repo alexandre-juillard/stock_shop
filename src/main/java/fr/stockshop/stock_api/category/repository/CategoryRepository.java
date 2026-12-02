@@ -12,7 +12,7 @@ import org.springframework.data.repository.query.Param;
 
 public interface CategoryRepository extends JpaRepository<Category, UUID> {
 
-  List<Category> findByUserOrderByNameAsc(User user);
+  List<Category> findByUserOrderByDefaultCategoryDescNameAsc(User user);
 
   Optional<Category> findByIdAndUser(UUID id, User user);
 
@@ -20,21 +20,12 @@ public interface CategoryRepository extends JpaRepository<Category, UUID> {
 
   boolean existsByUserAndNameIgnoreCaseAndIdNot(User user, String name, UUID excludedId);
 
-  @Modifying
-  @Query(
-      value =
-          """
-          delete from recipes r
-          where r.user_id = :userId
-            and exists (
-              select 1
-              from recipe_ingredients ri
-              join products p on p.id = ri.product_id
-              where ri.recipe_id = r.id
-                and p.category_id = :categoryId
-            )
-          """,
-      nativeQuery = true)
-  int deleteRecipesLinkedToCategoryProducts(
-      @Param("userId") UUID userId, @Param("categoryId") UUID categoryId);
+  Optional<Category> findByUserAndDefaultCategoryTrue(User user);
+
+  /** Rattache tous les produits d'une catégorie à une autre (avant suppression de la source). */
+  @Modifying(flushAutomatically = true)
+  @Query("UPDATE Product p SET p.category = :categorieCible WHERE p.category = :categorieSource")
+  int deplacerProduits(
+      @Param("categorieSource") Category categorieSource,
+      @Param("categorieCible") Category categorieCible);
 }
