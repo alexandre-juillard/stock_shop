@@ -36,6 +36,7 @@ public class SecurityConfig {
     "/api/auth/forgot-password",
     "/api/auth/reset-password",
     "/api/auth/oauth2/**",
+    "/account/**",
     "/uploads/avatars/**",
     "/uploads/products/**",
     "/api/health",
