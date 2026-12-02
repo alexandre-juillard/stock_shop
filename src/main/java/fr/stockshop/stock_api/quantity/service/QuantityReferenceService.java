@@ -8,6 +8,8 @@ import fr.stockshop.stock_api.quantity.mapper.QuantityReferenceMapper;
 import fr.stockshop.stock_api.quantity.repository.QuantityTypeRepository;
 import fr.stockshop.stock_api.quantity.repository.QuantityUnitRepository;
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
@@ -29,16 +31,25 @@ public class QuantityReferenceService {
         .toList();
   }
 
+  /** Accepte l'identifiant du type (UUID, utilisé par l'app mobile) ou son code (ex. "weight"). */
   @Transactional(readOnly = true)
-  @Cacheable(value = "quantityUnitsByType", key = "#typeCode")
-  public List<QuantityUnitResponse> listUnitsByType(String typeCode) {
+  @Cacheable(value = "quantityUnitsByType", key = "#identifiantOuCode")
+  public List<QuantityUnitResponse> listUnitsByType(String identifiantOuCode) {
     QuantityType quantityType =
-        quantityTypeRepository
-            .findByCode(typeCode)
-            .orElseThrow(() -> new QuantityTypeNotFoundException(typeCode));
+        rechercherTypeParIdentifiant(identifiantOuCode)
+            .or(() -> quantityTypeRepository.findByCode(identifiantOuCode))
+            .orElseThrow(() -> new QuantityTypeNotFoundException(identifiantOuCode));
 
     return quantityUnitRepository.findByQuantityTypeOrderBySortOrderAsc(quantityType).stream()
         .map(quantityReferenceMapper::toUnitResponse)
         .toList();
+  }
+
+  private Optional<QuantityType> rechercherTypeParIdentifiant(String identifiantOuCode) {
+    try {
+      return quantityTypeRepository.findById(UUID.fromString(identifiantOuCode));
+    } catch (IllegalArgumentException formatNonUuid) {
+      return Optional.empty();
+    }
   }
 }
