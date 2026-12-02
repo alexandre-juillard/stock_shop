@@ -4,7 +4,7 @@ import java.util.List;
 
 /**
  * Abstraction du canal d'envoi de notifications push, permettant de substituer l'implémentation
- * réelle (Firebase Admin SDK) par un double de test.
+ * réelle (service push Expo) par un double de test.
  */
 public interface PushNotificationSender {
 

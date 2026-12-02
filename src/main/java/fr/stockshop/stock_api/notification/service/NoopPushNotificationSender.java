@@ -7,8 +7,8 @@ import org.springframework.stereotype.Service;
 
 /**
  * Double de {@link PushNotificationSender} actif en profil "test" : évite de nécessiter de vrais
- * credentials Firebase pour démarrer le contexte Spring dans les tests. Les tests dédiés au job de
- * notification remplacent ce bean par un mock via {@code @MockitoBean}.
+ * appels au service push Expo pendant les tests. Les tests dédiés au job de notification remplacent
+ * ce bean par un mock via {@code @MockitoBean}.
  */
 @Service
 @Profile("test")
