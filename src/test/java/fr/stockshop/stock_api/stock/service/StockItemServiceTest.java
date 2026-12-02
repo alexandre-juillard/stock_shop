@@ -60,7 +60,7 @@ class StockItemServiceTest {
         new StockItemProductSummary(
             UUID.randomUUID(),
             productName,
-            new CategoryResponse(UUID.randomUUID(), "Cat", "#000000"),
+            new CategoryResponse(UUID.randomUUID(), "Cat", "#000000", false),
             new QuantityUnitResponse(UUID.randomUUID(), "kg", "Kilogramme", BigDecimal.ONE, true)),
         BigDecimal.TEN,
         null,

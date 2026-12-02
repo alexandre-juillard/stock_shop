@@ -1,5 +1,6 @@
 package fr.stockshop.stock_api.user.service;
 
+import fr.stockshop.stock_api.category.service.CategoryService;
 import fr.stockshop.stock_api.exception.AccountAlreadyActiveException;
 import fr.stockshop.stock_api.exception.EmailAlreadyExistsException;
 import fr.stockshop.stock_api.exception.InvalidLinkContextException;
@@ -78,6 +79,7 @@ public class AuthenticationService {
   private final EmailService emailService;
   private final UserMapper userMapper;
   private final OAuth2ExchangeCodeService oAuth2ExchangeCodeService;
+  private final CategoryService categoryService;
 
   @Value("${security.jwt.refresh-token-expiration}")
   private long rememberMeSessionExpiration;
@@ -115,6 +117,7 @@ public class AuthenticationService {
             .preferredLocale(LocaleContextHolder.getLocale().getLanguage())
             .build();
     userRepository.save(user);
+    categoryService.obtenirCategorieParDefaut(user);
 
     emailService.sendAccountConfirmationEmail(user, rawConfirmationToken);
 
@@ -359,17 +362,20 @@ public class AuthenticationService {
   }
 
   private User createOAuthUser(String email, String firstName, String lastName, String avatarUrl) {
-    return userRepository.save(
-        User.builder()
-            .email(email)
-            .firstName(firstName != null ? firstName : email)
-            .lastName(lastName != null ? lastName : "")
-            .avatarUrl(avatarUrl)
-            .role(Role.USER)
-            .active(true)
-            .emailConfirmedAt(Instant.now())
-            .preferredLocale(LocaleContextHolder.getLocale().getLanguage())
-            .build());
+    User user =
+        userRepository.save(
+            User.builder()
+                .email(email)
+                .firstName(firstName != null ? firstName : email)
+                .lastName(lastName != null ? lastName : "")
+                .avatarUrl(avatarUrl)
+                .role(Role.USER)
+                .active(true)
+                .emailConfirmedAt(Instant.now())
+                .preferredLocale(LocaleContextHolder.getLocale().getLanguage())
+                .build());
+    categoryService.obtenirCategorieParDefaut(user);
+    return user;
   }
 
   private void linkOAuthAccount(
