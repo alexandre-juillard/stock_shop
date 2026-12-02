@@ -49,18 +49,23 @@ services:
       SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
       MAIL_FROM: ${MAIL_FROM:-no-reply@stockshop.fr}
       TOKEN_EXPIRATION: ${TOKEN_EXPIRATION:-24h}
-      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:3000}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       AVATAR_STORAGE_DIR: ${AVATAR_STORAGE_DIR:-/app/uploads/avatars}
       AVATAR_MAX_SIZE: ${AVATAR_MAX_SIZE:-5MB}
-      FIREBASE_CREDENTIALS_PATH: ${FIREBASE_CREDENTIALS_PATH:-file:/app/config/firebase-service-account.json}
+      PRODUCT_PHOTO_STORAGE_DIR: /app/uploads/products
+      SESSION_DEFAULT_EXPIRATION: ${SESSION_DEFAULT_EXPIRATION:-43200000}
+      OAUTH2_MOBILE_REDIRECT_URI: ${OAUTH2_MOBILE_REDIRECT_URI:-stockshop://oauth2/callback}
+      # Derriere un tunnel ou un reverse proxy HTTPS : URL de callback OAuth2 construite en https.
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+      EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:-}
       EXPIRATION_NOTIFICATION_CRON: ${EXPIRATION_NOTIFICATION_CRON:-0 0 8 * * *}
     ports:
       - "${SERVER_PORT:-8080}:8080"
     volumes:
       - stock-api-avatars:/app/uploads/avatars
-      - ${FIREBASE_CREDENTIALS_FILE:-./firebase-service-account.json}:/app/config/firebase-service-account.json:ro
+      - stock-api-product-photos:/app/uploads/products
     networks:
       - stock-api-network
 
