@@ -34,7 +34,7 @@ RUN addgroup -S spring && adduser -S spring -G spring
 WORKDIR /app
 
 COPY --from=build /app/target/app.jar app.jar
-RUN mkdir -p /app/uploads/avatars && chown -R spring:spring /app/uploads
+RUN mkdir -p /app/uploads/avatars /app/uploads/products && chown -R spring:spring /app/uploads
 RUN chown spring:spring app.jar
 USER spring:spring
 
