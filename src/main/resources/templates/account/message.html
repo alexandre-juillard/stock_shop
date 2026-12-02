@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${#locale.language}">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title th:text="#{${titleCode}}">Stock &amp; Shop</title>
+    <style th:replace="~{account/styles :: styles}"></style>
+  </head>
+  <body>
+    <main class="card">
+      <p class="app-name" th:text="#{page.appName}">Stock &amp; Shop</p>
+      <div class="icon" th:classappend="${success} ? 'icon-success' : 'icon-error'" th:text="${success} ? '✓' : '!'">✓</div>
+      <h1 th:text="#{${titleCode}}">Titre</h1>
+      <p th:text="#{${messageCode}}">Message</p>
+      <p class="hint" th:unless="${success}" th:text="#{page.error.hint}">Aide</p>
+    </main>
+  </body>
+</html>

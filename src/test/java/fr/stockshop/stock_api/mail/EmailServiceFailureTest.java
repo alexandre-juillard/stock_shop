@@ -46,9 +46,9 @@ class EmailServiceFailureTest {
 
     emailService = new EmailService(mailSender, templateEngine, messageSource);
     setField(emailService, "mailFrom", "no-reply@stockshop.fr");
-    setField(emailService, "frontendBaseUrl", "http://localhost:3000");
-    setField(emailService, "confirmationPath", "/confirm-account");
-    setField(emailService, "resetPasswordPath", "/reset-password");
+    setField(emailService, "publicBaseUrl", "http://localhost:8080");
+    setField(emailService, "confirmationPath", "/account/confirm");
+    setField(emailService, "resetPasswordPath", "/account/reset-password");
     setField(emailService, "tokenExpiration", Duration.ofHours(24));
     setField(emailService, "resetTokenExpiration", Duration.ofHours(1));
   }

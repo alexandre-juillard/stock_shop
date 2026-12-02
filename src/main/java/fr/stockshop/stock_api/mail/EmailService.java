@@ -35,13 +35,13 @@ public class EmailService {
   @Value("${app.mail.from}")
   private String mailFrom;
 
-  @Value("${app.frontend.base-url}")
-  private String frontendBaseUrl;
+  @Value("${app.public-base-url}")
+  private String publicBaseUrl;
 
-  @Value("${app.mail.confirmation-path:/confirm-account}")
+  @Value("${app.mail.confirmation-path:/account/confirm}")
   private String confirmationPath;
 
-  @Value("${app.mail.reset-password-path:/reset-password}")
+  @Value("${app.mail.reset-password-path:/account/reset-password}")
   private String resetPasswordPath;
 
   @Value("${app.mail.token-expiration:24h}")
@@ -70,7 +70,7 @@ public class EmailService {
     Context context = new Context(locale);
     context.setVariable("firstName", user.getFirstName());
     context.setVariable(
-        "confirmationLink", frontendBaseUrl + confirmationPath + "?token=" + rawToken);
+        "confirmationLink", publicBaseUrl + confirmationPath + "?token=" + rawToken);
     context.setVariable("expirationHours", tokenExpiration.toHours());
 
     String subject = messageSource.getMessage("email.confirmation.subject", null, locale);
@@ -83,7 +83,7 @@ public class EmailService {
     Locale locale = resolveLocale(user);
     Context context = new Context(locale);
     context.setVariable("firstName", user.getFirstName());
-    context.setVariable("resetLink", frontendBaseUrl + resetPasswordPath + "?token=" + rawToken);
+    context.setVariable("resetLink", publicBaseUrl + resetPasswordPath + "?token=" + rawToken);
     context.setVariable("expirationHours", resetTokenExpiration.toHours());
 
     String subject = messageSource.getMessage("email.resetPassword.subject", null, locale);

@@ -102,9 +102,9 @@ app:
     firebase-credentials-path: ${FIREBASE_CREDENTIALS_PATH:file:/app/config/firebase-service-account.json}
     # Expression cron du job quotidien de notification d'expiration (fuseau Europe/Paris).
     expiration-job-cron: ${EXPIRATION_NOTIFICATION_CRON:0 0 8 * * *}
-  frontend:
-    # Base URL de l'application front (utilisée pour construire les liens envoyés par email).
-    base-url: ${FRONTEND_BASE_URL:http://localhost:3000}
+  # URL publique de l'API, utilisée pour les liens envoyés par email (activation, nouveau mot de
+  # passe). Elle doit être joignable depuis l'appareil où l'email est ouvert.
+  public-base-url: ${PUBLIC_BASE_URL:http://localhost:8080}
   i18n:
     # Langues effectivement supportées par l'application (voir src/main/resources/i18n/).
     # Ajouter une langue : créer messages_xx.properties puis ajouter son code ici, sans
