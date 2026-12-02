@@ -24,7 +24,9 @@ public class QuantityReferenceService {
   private final QuantityReferenceMapper quantityReferenceMapper;
 
   @Transactional(readOnly = true)
-  @Cacheable("quantityTypes")
+  @Cacheable(
+      value = "quantityTypes",
+      key = "T(org.springframework.context.i18n.LocaleContextHolder).getLocale().getLanguage()")
   public List<QuantityTypeResponse> listQuantityTypes() {
     return quantityTypeRepository.findAllByOrderByCodeAsc().stream()
         .map(quantityReferenceMapper::toTypeResponse)
@@ -33,7 +35,10 @@ public class QuantityReferenceService {
 
   /** Accepte l'identifiant du type (UUID, utilisé par l'app mobile) ou son code (ex. "weight"). */
   @Transactional(readOnly = true)
-  @Cacheable(value = "quantityUnitsByType", key = "#identifiantOuCode")
+  @Cacheable(
+      value = "quantityUnitsByType",
+      key =
+          "#identifiantOuCode + '-' + T(org.springframework.context.i18n.LocaleContextHolder).getLocale().getLanguage()")
   public List<QuantityUnitResponse> listUnitsByType(String identifiantOuCode) {
     QuantityType quantityType =
         rechercherTypeParIdentifiant(identifiantOuCode)
