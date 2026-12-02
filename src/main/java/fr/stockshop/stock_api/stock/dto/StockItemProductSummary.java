@@ -5,4 +5,8 @@ import fr.stockshop.stock_api.quantity.dto.QuantityUnitResponse;
 import java.util.UUID;
 
 public record StockItemProductSummary(
-    UUID id, String name, CategoryResponse category, QuantityUnitResponse baseUnit) {}
+    UUID id,
+    String name,
+    CategoryResponse category,
+    QuantityUnitResponse baseUnit,
+    String photoUrl) {}

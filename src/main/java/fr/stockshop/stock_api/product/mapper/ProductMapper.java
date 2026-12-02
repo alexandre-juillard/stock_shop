@@ -21,6 +21,7 @@ public class ProductMapper {
         categoryMapper.toResponse(product.getCategory()),
         quantityReferenceMapper.toTypeResponse(product.getQuantityType()),
         quantityReferenceMapper.toUnitResponse(product.getBaseUnit()),
-        product.isVisible());
+        product.isVisible(),
+        product.getPhotoUrl());
   }
 }

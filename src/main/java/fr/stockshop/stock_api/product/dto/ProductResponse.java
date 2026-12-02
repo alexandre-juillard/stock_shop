@@ -11,4 +11,5 @@ public record ProductResponse(
     CategoryResponse category,
     QuantityTypeResponse quantityType,
     QuantityUnitResponse baseUnit,
-    boolean isVisible) {}
+    boolean isVisible,
+    String photoUrl) {}

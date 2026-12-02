@@ -24,7 +24,8 @@ public class StockItemMapper {
             stockItem.getProduct().getId(),
             stockItem.getProduct().getName(),
             categoryMapper.toResponse(stockItem.getProduct().getCategory()),
-            quantityReferenceMapper.toUnitResponse(stockItem.getProduct().getBaseUnit()));
+            quantityReferenceMapper.toUnitResponse(stockItem.getProduct().getBaseUnit()),
+            stockItem.getProduct().getPhotoUrl());
 
     return new StockItemResponse(
         stockItem.getId(),

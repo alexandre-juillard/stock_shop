@@ -656,6 +656,11 @@ class ProductIntegrationTest {
         jdbcTemplate.queryForObject(
             "select photo_url from products where id = ?", String.class, productId);
     assertThat(storedPhotoUrl).isEqualTo(photoUrl);
+
+    mockMvc
+        .perform(get("/api/products/" + productId).header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.photoUrl").value(photoUrl));
   }
 
   @Test

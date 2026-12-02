@@ -64,7 +64,7 @@ class EmailServiceTest {
     }
     MimeMessage received = greenMail.getReceivedMessages()[0];
 
-    assertThat(received.getSubject()).isEqualTo("Confirmez votre compte Stock & Shop");
+    assertThat(received.getSubject()).isEqualTo("Confirmez votre compte PantryFlow");
     assertThat(received.getAllRecipients()[0].toString()).isEqualTo(user.getEmail());
     assertThat(received.getContentType()).contains("text/html");
 
@@ -95,7 +95,7 @@ class EmailServiceTest {
     MimeMessage received = greenMail.getReceivedMessages()[0];
 
     assertThat(received.getSubject())
-        .isEqualTo("Réinitialisation de votre mot de passe Stock & Shop");
+        .isEqualTo("Réinitialisation de votre mot de passe PantryFlow");
     assertThat(received.getAllRecipients()[0].toString()).isEqualTo(user.getEmail());
 
     String body = (String) received.getContent();
