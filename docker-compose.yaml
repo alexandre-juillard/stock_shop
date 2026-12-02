@@ -99,6 +99,7 @@ volumes:
   stock-api-db-data:
   stock-api-pgadmin-data:
   stock-api-avatars:
+  stock-api-product-photos:
 
 networks:
   stock-api-network:
