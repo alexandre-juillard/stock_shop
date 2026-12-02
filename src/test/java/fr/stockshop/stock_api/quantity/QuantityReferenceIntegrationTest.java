@@ -67,6 +67,27 @@ class QuantityReferenceIntegrationTest {
   }
 
   @Test
+  void getUnitsByTypeAcceptsTypeIdentifier() throws Exception {
+    String accessToken =
+        registerActivateAndLogin("quantity-units-id-" + UUID.randomUUID() + "@test.fr");
+    String typesBody =
+        mockMvc
+            .perform(get("/api/quantity-types").header("Authorization", "Bearer " + accessToken))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    String liquidTypeId = objectMapper.readTree(typesBody).get(0).get("id").asText();
+
+    mockMvc
+        .perform(
+            get("/api/quantity-types/" + liquidTypeId + "/units")
+                .header("Authorization", "Bearer " + accessToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].code").value("L"))
+        .andExpect(jsonPath("$[0].isBaseUnit").value(true));
+  }
+
+  @Test
   void getUnitsByUnknownTypeReturnsNotFound() throws Exception {
     String accessToken =
         registerActivateAndLogin("quantity-missing-" + UUID.randomUUID() + "@test.fr");
