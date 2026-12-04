@@ -122,7 +122,7 @@ class UserSettingsIntegrationTest {
                             "password", "Password123!",
                             "firstName", "Alice",
                             "lastName", "Dupont"))))
-        .andExpect(status().isCreated());
+        .andExpect(status().isAccepted());
 
     User user = userRepository.findByEmail(email).orElseThrow();
     user.setActive(true);

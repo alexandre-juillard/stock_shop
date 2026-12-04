@@ -8,6 +8,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.ObjectMapper;
 import fr.stockshop.stock_api.TestcontainersConfiguration;
 import fr.stockshop.stock_api.mail.EmailService;
+import fr.stockshop.stock_api.notification.entity.PushPlatform;
+import fr.stockshop.stock_api.notification.entity.PushToken;
+import fr.stockshop.stock_api.notification.repository.PushTokenRepository;
 import fr.stockshop.stock_api.security.TokenService;
 import fr.stockshop.stock_api.user.entity.User;
 import fr.stockshop.stock_api.user.entity.UserSession;
@@ -43,6 +46,7 @@ class RefreshAndLogoutIntegrationTest {
   @Autowired private UserRepository userRepository;
   @Autowired private UserSessionRepository userSessionRepository;
   @Autowired private TokenService tokenService;
+  @Autowired private PushTokenRepository pushTokenRepository;
   @MockitoBean private EmailService emailService;
 
   private final ObjectMapper objectMapper = new ObjectMapper();
@@ -193,6 +197,58 @@ class RefreshAndLogoutIntegrationTest {
         .andExpect(status().isNoContent());
   }
 
+  @Test
+  void loggingOutWithPushTokenUnregistersThisDeviceNotifications() throws Exception {
+    String email = "logout-push-" + UUID.randomUUID() + "@test.fr";
+    registerAndActivate(email);
+    LoginResult login = login(email);
+    String pushToken = savePushToken(email);
+
+    mockMvc
+        .perform(
+            post("/api/auth/logout")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    objectMapper.writeValueAsString(
+                        Map.of("refreshToken", login.refreshToken(), "pushToken", pushToken))))
+        .andExpect(status().isNoContent());
+
+    assertThat(pushTokenRepository.findByToken(pushToken)).isEmpty();
+  }
+
+  @Test
+  void loggingOutCannotUnregisterAnotherUsersPushToken() throws Exception {
+    String email = "logout-push-own-" + UUID.randomUUID() + "@test.fr";
+    registerAndActivate(email);
+    LoginResult login = login(email);
+    String otherEmail = "logout-push-other-" + UUID.randomUUID() + "@test.fr";
+    registerAndActivate(otherEmail);
+    String othersPushToken = savePushToken(otherEmail);
+
+    mockMvc
+        .perform(
+            post("/api/auth/logout")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    objectMapper.writeValueAsString(
+                        Map.of(
+                            "refreshToken", login.refreshToken(), "pushToken", othersPushToken))))
+        .andExpect(status().isNoContent());
+
+    assertThat(pushTokenRepository.findByToken(othersPushToken)).isPresent();
+  }
+
+  private String savePushToken(String email) {
+    String token = "ExponentPushToken[" + UUID.randomUUID() + "]";
+    pushTokenRepository.save(
+        PushToken.builder()
+            .user(userRepository.findByEmail(email).orElseThrow())
+            .token(token)
+            .platform(PushPlatform.ANDROID)
+            .build());
+    return token;
+  }
+
   private record LoginResult(String accessToken, String refreshToken) {}
 
   private LoginResult login(String email) throws Exception {
@@ -217,7 +273,7 @@ class RefreshAndLogoutIntegrationTest {
             post("/api/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(registerPayload(email)))
-        .andExpect(status().isCreated());
+        .andExpect(status().isAccepted());
 
     User user = userRepository.findByEmail(email).orElseThrow();
     user.setActive(true);

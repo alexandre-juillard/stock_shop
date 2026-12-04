@@ -2,6 +2,7 @@ package fr.stockshop.stock_api.user;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -134,8 +135,11 @@ class EmailConfirmationIntegrationTest {
         .andExpect(status().isNotFound());
   }
 
+  // Compte déjà actif ou adresse inconnue : même réponse qu'un renvoi réel, pour ne pas révéler
+  // quelles adresses ont un compte. Aucun email n'est envoyé.
   @Test
-  void resendingConfirmationForActiveAccountReturnsConflict() throws Exception {
+  void resendingConfirmationForActiveAccountAnswersLikeARealResendWithoutSendingEmail()
+      throws Exception {
     String email = "resend-active-" + UUID.randomUUID() + "@test.fr";
     createActiveUser(email);
 
@@ -144,11 +148,14 @@ class EmailConfirmationIntegrationTest {
             post("/api/auth/resend-confirmation")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(Map.of("email", email))))
-        .andExpect(status().isConflict());
+        .andExpect(status().isOk());
+
+    verify(emailService, never()).sendAccountConfirmationEmail(any(), any());
   }
 
   @Test
-  void resendingConfirmationForUnknownEmailReturnsNotFound() throws Exception {
+  void resendingConfirmationForUnknownEmailAnswersLikeARealResendWithoutSendingEmail()
+      throws Exception {
     mockMvc
         .perform(
             post("/api/auth/resend-confirmation")
@@ -156,7 +163,9 @@ class EmailConfirmationIntegrationTest {
                 .content(
                     objectMapper.writeValueAsString(
                         Map.of("email", "inconnu-" + UUID.randomUUID() + "@test.fr"))))
-        .andExpect(status().isNotFound());
+        .andExpect(status().isOk());
+
+    verify(emailService, never()).sendAccountConfirmationEmail(any(), any());
   }
 
   private User createInactiveUser(String email, String rawToken, Instant expiresAt) {

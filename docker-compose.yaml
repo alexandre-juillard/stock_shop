@@ -7,8 +7,10 @@ services:
       POSTGRES_DB: ${DB_NAME}
       POSTGRES_USER: ${DB_USER}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
+    # Port publié sur la machine hôte uniquement (127.0.0.1) : l'API joint la base via le réseau
+    # Docker, rien d'autre sur le réseau local n'a à s'y connecter.
     ports:
-      - "${DB_PORT:-5432}:5432"
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     volumes:
       - stock-api-db-data:/var/lib/postgresql/data
     healthcheck:
@@ -29,7 +31,8 @@ services:
       db:
         condition: service_healthy
     environment:
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      # prod par défaut : le profil dev doit être demandé explicitement dans le .env.
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
       # A l'intérieur du réseau Docker, la base est joignable via le nom de service "db"
       # et son port interne 5432 (le DB_PORT de l'hôte sert uniquement au mapping ci-dessus).
       DB_HOST: db
@@ -58,7 +61,9 @@ services:
       SESSION_DEFAULT_EXPIRATION: ${SESSION_DEFAULT_EXPIRATION:-43200000}
       OAUTH2_MOBILE_REDIRECT_URI: ${OAUTH2_MOBILE_REDIRECT_URI:-stockshop://oauth2/callback}
       # Derriere un tunnel ou un reverse proxy HTTPS : URL de callback OAuth2 construite en https.
-      SERVER_FORWARD_HEADERS_STRATEGY: framework
+      # "native" ne fait confiance aux en-tetes X-Forwarded-* que s'ils viennent d'une adresse
+      # privee (tunnel, reverse proxy, passerelle Docker), pas de n'importe quel client.
+      SERVER_FORWARD_HEADERS_STRATEGY: ${SERVER_FORWARD_HEADERS_STRATEGY:-native}
       EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:-}
       EXPIRATION_NOTIFICATION_CRON: ${EXPIRATION_NOTIFICATION_CRON:-0 0 8 * * *}
     ports:
@@ -69,27 +74,31 @@ services:
     networks:
       - stock-api-network
 
+  # Outils de développement (Mailpit, pgAdmin) : versions figées et ports publiés uniquement sur
+  # la machine hôte (127.0.0.1), jamais sur le réseau local.
   mailpit:
-    image: axllent/mailpit:latest
+    image: axllent/mailpit:v1.30.6
     container_name: stock-api-mailpit
     restart: unless-stopped
     ports:
-      - "${MAILPIT_SMTP_PORT:-1025}:1025" # Serveur SMTP (utilisé par l'API)
-      - "${MAILPIT_UI_PORT:-8025}:8025" # Interface web de consultation des emails reçus
+      - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025" # Serveur SMTP (l'API passe par le réseau Docker)
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025" # Interface web de consultation des emails reçus
     networks:
       - stock-api-network
 
   pgadmin:
-    image: dpage/pgadmin4:latest
+    image: dpage/pgadmin4:9.16
     container_name: stock-api-pgadmin
     restart: unless-stopped
     depends_on:
       - db
     environment:
       PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@stockshop.fr}
-      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-admin}
+      # Pas de mot de passe par défaut : pgAdmin refuse de démarrer tant que PGADMIN_PASSWORD
+      # n'est pas défini dans le .env.
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-}
     ports:
-      - "${PGADMIN_PORT:-5050}:80"
+      - "127.0.0.1:${PGADMIN_PORT:-5050}:80"
     volumes:
       - stock-api-pgadmin-data:/var/lib/pgadmin
     networks:

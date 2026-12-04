@@ -1,8 +1,11 @@
 package fr.stockshop.stock_api.user;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -61,9 +64,8 @@ class RegistrationIntegrationTest {
                 post("/api/auth/register")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(registerPayload(email, "Password123!", "Alice", "Dupont")))
-            .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.email").value(email))
-            .andExpect(jsonPath("$.accessToken").doesNotExist())
+            .andExpect(status().isAccepted())
+            .andExpect(content().string(""))
             .andReturn()
             .getResponse()
             .getContentAsString();
@@ -93,23 +95,60 @@ class RegistrationIntegrationTest {
   }
 
   @Test
-  void registeringWithExistingEmailReturnsConflictWithoutCreatingDuplicate() throws Exception {
+  void registeringWithExistingEmailRespondsLikeANewAccountAndWarnsTheOwnerByEmail()
+      throws Exception {
     String email = "duplicate-" + UUID.randomUUID() + "@test.fr";
-    String payload = registerPayload(email, "Password123!", "Alice", "Dupont");
 
-    mockMvc
-        .perform(
-            post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(payload))
-        .andExpect(status().isCreated());
+    String firstResponse =
+        mockMvc
+            .perform(
+                post("/api/auth/register")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(registerPayload(email, "Password123!", "Alice", "Dupont")))
+            .andExpect(status().isAccepted())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
 
-    mockMvc
-        .perform(
-            post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(payload))
-        .andExpect(status().isConflict());
+    // Même réponse (statut et corps) pour une adresse déjà prise : rien ne permet de savoir
+    // qu'un compte existe.
+    String secondResponse =
+        mockMvc
+            .perform(
+                post("/api/auth/register")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(registerPayload(email, "AutreMotDePasse1!", "Eve", "Intruse")))
+            .andExpect(status().isAccepted())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    assertThat(secondResponse).isEqualTo(firstResponse);
 
     long matchingAccounts =
         userRepository.findAll().stream().filter(u -> email.equals(u.getEmail())).count();
     assertThat(matchingAccounts).isEqualTo(1);
+
+    // Le compte d'origine est intact et son titulaire est prévenu par email.
+    User user = userRepository.findByEmail(email).orElseThrow();
+    assertThat(passwordEncoder.matches("Password123!", user.getPasswordHash())).isTrue();
+    assertThat(user.getFirstName()).isEqualTo("Alice");
+    ArgumentCaptor<User> warnedUser = ArgumentCaptor.forClass(User.class);
+    verify(emailService).sendAccountAlreadyExistsEmail(warnedUser.capture());
+    assertThat(warnedUser.getValue().getEmail()).isEqualTo(email);
+  }
+
+  @Test
+  void registeringNewAccountDoesNotSendAccountAlreadyExistsEmail() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    registerPayload(
+                        "nouveau-" + UUID.randomUUID() + "@test.fr", "Password123!", "A", "B")))
+        .andExpect(status().isAccepted());
+
+    verify(emailService, never()).sendAccountAlreadyExistsEmail(any());
   }
 
   @Test
@@ -142,7 +181,8 @@ class RegistrationIntegrationTest {
   }
 
   @Test
-  void emailIsStoredLowercaseAndSameAddressWithOtherCaseIsRejected() throws Exception {
+  void emailIsStoredLowercaseAndSameAddressWithOtherCaseDoesNotCreateSecondAccount()
+      throws Exception {
     String email = "casse-" + UUID.randomUUID() + "@test.fr";
 
     mockMvc
@@ -151,7 +191,7 @@ class RegistrationIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     registerPayload("  " + email.toUpperCase() + " ", "Password123!", "A", "B")))
-        .andExpect(status().isCreated());
+        .andExpect(status().isAccepted());
 
     assertThat(userRepository.findByEmail(email)).isPresent();
 
@@ -160,7 +200,11 @@ class RegistrationIntegrationTest {
             post("/api/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(registerPayload(email, "Password123!", "A", "B")))
-        .andExpect(status().isConflict());
+        .andExpect(status().isAccepted());
+
+    assertThat(userRepository.findAll().stream().filter(u -> email.equals(u.getEmail())).count())
+        .isEqualTo(1);
+    verify(emailService).sendAccountAlreadyExistsEmail(any());
   }
 
   private String registerPayload(String email, String password, String firstName, String lastName)

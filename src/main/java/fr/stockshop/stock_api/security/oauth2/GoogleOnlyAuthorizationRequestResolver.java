@@ -17,6 +17,10 @@ import org.springframework.stereotype.Component;
  * /api/auth/oauth2/* comme une demande d'autorisation en interprétant le dernier segment comme un
  * registrationId, et lève une erreur si aucun provider ne correspond — ce qui casse nos propres
  * endpoints REST voisins (/api/auth/oauth2/callback, /api/auth/oauth2/link-decision).
+ *
+ * <p>Exige aussi le paramètre {@code code_challenge} de l'app mobile (voir {@link MobilePkce}) et
+ * le conserve dans la requête d'autorisation, elle-même stockée dans le cookie signé jusqu'au
+ * retour de Google. Sans challenge valide, le flux ne démarre pas (le contrôleur répond 400).
  */
 @Component
 public class GoogleOnlyAuthorizationRequestResolver implements OAuth2AuthorizationRequestResolver {
@@ -37,7 +41,21 @@ public class GoogleOnlyAuthorizationRequestResolver implements OAuth2Authorizati
 
   @Override
   public OAuth2AuthorizationRequest resolve(HttpServletRequest request) {
-    return googleAuthorizationRequestMatcher.matches(request) ? delegate.resolve(request) : null;
+    if (!googleAuthorizationRequestMatcher.matches(request)) {
+      return null;
+    }
+    String codeChallenge = request.getParameter(MobilePkce.CODE_CHALLENGE_PARAMETER);
+    if (!MobilePkce.isValidChallenge(codeChallenge)) {
+      return null;
+    }
+    OAuth2AuthorizationRequest authorizationRequest = delegate.resolve(request);
+    if (authorizationRequest == null) {
+      return null;
+    }
+    return OAuth2AuthorizationRequest.from(authorizationRequest)
+        .attributes(
+            attributes -> attributes.put(MobilePkce.CODE_CHALLENGE_ATTRIBUTE, codeChallenge))
+        .build();
   }
 
   @Override

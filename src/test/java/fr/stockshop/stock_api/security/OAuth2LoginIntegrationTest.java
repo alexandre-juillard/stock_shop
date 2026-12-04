@@ -6,11 +6,13 @@ import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import fr.stockshop.stock_api.TestcontainersConfiguration;
 import fr.stockshop.stock_api.mail.EmailService;
+import fr.stockshop.stock_api.security.oauth2.OAuth2ExchangeCodeService;
 import fr.stockshop.stock_api.user.dto.LinkDecision;
 import fr.stockshop.stock_api.user.dto.LinkDecisionRequest;
 import fr.stockshop.stock_api.user.dto.LoginResponse;
@@ -24,7 +26,11 @@ import fr.stockshop.stock_api.user.repository.OauthLinkContextRepository;
 import fr.stockshop.stock_api.user.repository.OauthLinkDecisionRepository;
 import fr.stockshop.stock_api.user.repository.UserRepository;
 import fr.stockshop.stock_api.user.service.AuthenticationService;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Instant;
+import java.util.Base64;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -60,9 +66,13 @@ class OAuth2LoginIntegrationTest {
   @Autowired private OauthLinkDecisionRepository oauthLinkDecisionRepository;
   @Autowired private PasswordEncoder passwordEncoder;
   @Autowired private TokenService tokenService;
+  @Autowired private OAuth2ExchangeCodeService exchangeCodeService;
   @MockitoBean private EmailService emailService;
 
   private final ObjectMapper objectMapper = new ObjectMapper();
+
+  private static final String CODE_VERIFIER =
+      "verificateur-pkce-de-test-suffisamment-long-pour-la-rfc-7636-0123456789";
 
   private User saveLocalUser(String email, boolean active) {
     return userRepository.save(
@@ -80,9 +90,84 @@ class OAuth2LoginIntegrationTest {
   @Test
   void accessingGoogleAuthorizationEndpointRedirectsToGoogleConsentPage() throws Exception {
     mockMvc
-        .perform(get("/api/auth/oauth2/google"))
+        .perform(get("/api/auth/oauth2/google").param("code_challenge", challengeOf(CODE_VERIFIER)))
         .andExpect(status().is3xxRedirection())
         .andExpect(header().string("Location", containsString("accounts.google.com")));
+  }
+
+  @Test
+  void googleSignInWithoutValidCodeChallengeIsRefused() throws Exception {
+    mockMvc.perform(get("/api/auth/oauth2/google")).andExpect(status().isBadRequest());
+    mockMvc
+        .perform(get("/api/auth/oauth2/google").param("code_challenge", "trop-court"))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void exchangeCodeIsUsableOnlyWithTheMatchingPkceVerifier() throws Exception {
+    OAuth2LoginOutcome outcome =
+        authenticationService.loginWithOAuth2(
+            "google",
+            UUID.randomUUID().toString(),
+            "google-pkce-" + UUID.randomUUID() + "@test.fr",
+            "Alice",
+            "Dupont",
+            null,
+            "junit");
+    String code = exchangeCodeService.create(outcome, challengeOf(CODE_VERIFIER));
+
+    mockMvc
+        .perform(
+            post("/api/auth/oauth2/exchange")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    objectMapper.writeValueAsString(
+                        Map.of("code", code, "codeVerifier", CODE_VERIFIER))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.accessToken").isNotEmpty())
+        .andExpect(jsonPath("$.refreshToken").isNotEmpty());
+  }
+
+  @Test
+  void interceptedExchangeCodeIsUselessWithoutTheVerifierAndBurnedAfterAWrongAttempt()
+      throws Exception {
+    OAuth2LoginOutcome outcome =
+        authenticationService.loginWithOAuth2(
+            "google",
+            UUID.randomUUID().toString(),
+            "google-intercept-" + UUID.randomUUID() + "@test.fr",
+            "Alice",
+            "Dupont",
+            null,
+            "junit");
+    String code = exchangeCodeService.create(outcome, challengeOf(CODE_VERIFIER));
+    String otherVerifier = "un-autre-verificateur-choisi-par-l-application-malveillante-0000";
+
+    mockMvc
+        .perform(
+            post("/api/auth/oauth2/exchange")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    objectMapper.writeValueAsString(
+                        Map.of("code", code, "codeVerifier", otherVerifier))))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.accessToken").doesNotExist());
+
+    // Le code est grillé : même le bon secret ne permet plus de l'échanger.
+    mockMvc
+        .perform(
+            post("/api/auth/oauth2/exchange")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    objectMapper.writeValueAsString(
+                        Map.of("code", code, "codeVerifier", CODE_VERIFIER))))
+        .andExpect(status().isBadRequest());
+  }
+
+  private static String challengeOf(String verifier) throws Exception {
+    byte[] digest =
+        MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII));
+    return Base64.getUrlEncoder().withoutPadding().encodeToString(digest);
   }
 
   @Test

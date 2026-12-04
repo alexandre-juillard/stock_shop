@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import fr.stockshop.stock_api.TestImages;
 import fr.stockshop.stock_api.TestcontainersConfiguration;
 import fr.stockshop.stock_api.category.entity.Category;
 import fr.stockshop.stock_api.category.repository.CategoryRepository;
@@ -628,8 +629,8 @@ class ProductIntegrationTest {
     UUID productId = UUID.randomUUID();
     insertProduct(user.getId(), categoryId, "Pomme", typeId, unitId, productId, true);
 
-    byte[] imageBytes = new byte[] {(byte) 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a};
-    MockMultipartFile file = new MockMultipartFile("file", "pomme.png", "image/png", imageBytes);
+    byte[] imageBytes = TestImages.jpegWithExif(24, 16, 1);
+    MockMultipartFile file = new MockMultipartFile("file", "pomme.jpg", "image/jpeg", imageBytes);
 
     String body =
         mockMvc
@@ -649,8 +650,19 @@ class ProductIntegrationTest {
     String fileName = photoUrl.substring(photoUrl.lastIndexOf('/') + 1);
     Path photoPath = PRODUCT_PHOTOS_TEST_DIRECTORY.resolve(fileName);
 
+    assertThat(fileName).endsWith(".jpg");
     assertThat(Files.exists(photoPath)).isTrue();
-    assertThat(Files.readAllBytes(photoPath)).containsExactly(imageBytes);
+    byte[] storedBytes = Files.readAllBytes(photoPath);
+    assertThat(TestImages.contains(storedBytes, TestImages.SECRET_METADATA)).isFalse();
+
+    mockMvc.perform(get(photoUrl)).andExpect(status().isUnauthorized());
+    mockMvc
+        .perform(get(photoUrl).header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk())
+        .andExpect(
+            result ->
+                assertThat(result.getResponse().getContentAsByteArray())
+                    .containsExactly(storedBytes));
 
     String storedPhotoUrl =
         jdbcTemplate.queryForObject(
@@ -675,7 +687,7 @@ class ProductIntegrationTest {
     insertProduct(user.getId(), categoryId, "Poire", typeId, unitId, productId, true);
 
     MockMultipartFile firstFile =
-        new MockMultipartFile("file", "poire.png", "image/png", new byte[] {1, 2, 3, 4});
+        new MockMultipartFile("file", "poire.png", "image/png", TestImages.png(10, 10));
 
     String firstBody =
         mockMvc
@@ -695,7 +707,7 @@ class ProductIntegrationTest {
     assertThat(Files.exists(firstPhotoPath)).isTrue();
 
     MockMultipartFile secondFile =
-        new MockMultipartFile("file", "poire.webp", "image/webp", new byte[] {9, 8, 7, 6});
+        new MockMultipartFile("file", "poire.webp", "image/webp", TestImages.webpWithExif());
 
     String secondBody =
         mockMvc
@@ -726,6 +738,34 @@ class ProductIntegrationTest {
               .count();
     }
     assertThat(productFilesCount).isEqualTo(1);
+  }
+
+  @Test
+  void uploadFileDeclaredAsPngButWithOtherContentIsRejected() throws Exception {
+    String email = "products-photo-spoof-" + UUID.randomUUID() + "@test.fr";
+    String token = registerActivateAndLogin(email);
+    User user = userRepository.findByEmail(email).orElseThrow();
+    UUID categoryId = saveCategory(user, "Photos", "#CCDDEF");
+    UUID typeId = weightTypeId();
+    UUID unitId = kgUnitId(typeId);
+    UUID productId = UUID.randomUUID();
+    insertProduct(user.getId(), categoryId, "Cerise", typeId, unitId, productId, true);
+
+    MockMultipartFile disguisedFile =
+        new MockMultipartFile(
+            "file", "cerise.png", "image/png", "<html><script>x()</script></html>".getBytes());
+
+    mockMvc
+        .perform(
+            multipart("/api/products/" + productId + "/photo")
+                .file(disguisedFile)
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isBadRequest());
+
+    String storedPhotoUrl =
+        jdbcTemplate.queryForObject(
+            "select photo_url from products where id = ?", String.class, productId);
+    assertThat(storedPhotoUrl).isNull();
   }
 
   @Test
@@ -785,7 +825,7 @@ class ProductIntegrationTest {
     insertProduct(user.getId(), categoryId, "Fraise", typeId, unitId, productId, true);
 
     MockMultipartFile file =
-        new MockMultipartFile("file", "fraise.png", "image/png", new byte[] {5, 6, 7, 8});
+        new MockMultipartFile("file", "fraise.png", "image/png", TestImages.png(10, 10));
 
     String uploadBody =
         mockMvc
@@ -884,7 +924,7 @@ class ProductIntegrationTest {
                             "password", "Password123!",
                             "firstName", "Alice",
                             "lastName", "Dupont"))))
-        .andExpect(status().isCreated());
+        .andExpect(status().isAccepted());
 
     User user = userRepository.findByEmail(email).orElseThrow();
     user.setActive(true);

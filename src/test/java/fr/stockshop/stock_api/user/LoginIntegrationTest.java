@@ -156,7 +156,7 @@ class LoginIntegrationTest {
             post("/api/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(registerPayload(email)))
-        .andExpect(status().isCreated());
+        .andExpect(status().isAccepted());
     // Compte volontairement laissé inactif (pas d'appel à confirm-email).
 
     mockMvc
@@ -166,6 +166,46 @@ class LoginIntegrationTest {
                 .content(loginPayload(email, "Password123!", false)))
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.message").value("Le compte n'a pas encore été confirmé"));
+  }
+
+  @Test
+  void inactiveAccountWithWrongPasswordGetsSameAnswerAsUnknownEmail() throws Exception {
+    String email = "inactive-wrong-pwd-" + UUID.randomUUID() + "@test.fr";
+    mockMvc
+        .perform(
+            post("/api/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(registerPayload(email)))
+        .andExpect(status().isAccepted());
+
+    // Sans le bon mot de passe, rien ne distingue un compte non confirmé d'une adresse inconnue.
+    String inactiveAnswer =
+        mockMvc
+            .perform(
+                post("/api/auth/login")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(loginPayload(email, "MauvaisMotDePasse1!", false)))
+            .andExpect(status().isUnauthorized())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    String unknownAnswer =
+        mockMvc
+            .perform(
+                post("/api/auth/login")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        loginPayload(
+                            "inconnu-" + UUID.randomUUID() + "@test.fr",
+                            "MauvaisMotDePasse1!",
+                            false)))
+            .andExpect(status().isUnauthorized())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+
+    assertThat(objectMapper.readTree(inactiveAnswer).get("message"))
+        .isEqualTo(objectMapper.readTree(unknownAnswer).get("message"));
   }
 
   @Test
@@ -202,7 +242,7 @@ class LoginIntegrationTest {
             post("/api/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(registerPayload(email)))
-        .andExpect(status().isCreated());
+        .andExpect(status().isAccepted());
 
     User user = userRepository.findByEmail(email).orElseThrow();
     user.setActive(true);

@@ -140,6 +140,36 @@ class ForgotAndResetPasswordIntegrationTest {
   }
 
   @Test
+  void resettingPasswordOfUnconfirmedAccountActivatesItAndReplacesThePreviousPassword()
+      throws Exception {
+    // Compte créé (peut-être par un tiers, avec son propre mot de passe) mais jamais confirmé.
+    String email = "reset-inactive-" + UUID.randomUUID() + "@test.fr";
+    mockMvc
+        .perform(
+            post("/api/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(registerPayload(email)))
+        .andExpect(status().isAccepted());
+
+    String rawToken = requestResetToken(email);
+    mockMvc
+        .perform(
+            post("/api/auth/reset-password")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(resetPasswordPayload(rawToken, "NouveauMotDePasse1!")))
+        .andExpect(status().isOk());
+
+    // Le lien reçu par email prouve la possession de l'adresse : le compte est activé, et seul le
+    // nouveau mot de passe fonctionne.
+    User user = userRepository.findByEmail(email).orElseThrow();
+    assertThat(user.isActive()).isTrue();
+    assertThat(user.getEmailConfirmedAt()).isNotNull();
+    assertThat(user.getConfirmationTokenHash()).isNull();
+    assertThat(passwordEncoder.matches("NouveauMotDePasse1!", user.getPasswordHash())).isTrue();
+    assertThat(passwordEncoder.matches("Password123!", user.getPasswordHash())).isFalse();
+  }
+
+  @Test
   void resettingWithUnknownTokenReturnsNotFound() throws Exception {
     mockMvc
         .perform(
@@ -216,7 +246,7 @@ class ForgotAndResetPasswordIntegrationTest {
             post("/api/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(registerPayload(email)))
-        .andExpect(status().isCreated());
+        .andExpect(status().isAccepted());
 
     User user = userRepository.findByEmail(email).orElseThrow();
     user.setActive(true);

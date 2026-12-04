@@ -33,7 +33,8 @@ import org.springframework.test.web.servlet.MockMvc;
  * INF-003 :
  *
  * <ul>
- *   <li>AC-1 : /api/auth (sauf /logout) accessible sans token
+ *   <li>AC-1 : /api/auth accessible sans token (y compris /logout : la révocation est autorisée par
+ *       le refresh token lui-même, et une déconnexion hors ligne est rejouée sans session)
  *   <li>AC-2 : toute autre ressource retourne 401 sans token valide
  *   <li>AC-4 : le JWT contient userId, email (sub), iat, exp
  *   <li>AC-5 : un token expiré retourne 401
@@ -71,7 +72,7 @@ class JwtSecurityIntegrationTest {
             post("/api/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(registerPayload(email)))
-        .andExpect(status().isCreated());
+        .andExpect(status().isAccepted());
     activateUser(email);
 
     mockMvc
@@ -89,13 +90,13 @@ class JwtSecurityIntegrationTest {
   }
 
   @Test
-  void logoutIsRejectedWithoutToken() throws Exception {
+  void logoutIsAcceptedWithoutToken() throws Exception {
     mockMvc
         .perform(
             post("/api/auth/logout")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(Map.of("refreshToken", "whatever"))))
-        .andExpect(status().isUnauthorized());
+        .andExpect(status().isNoContent());
   }
 
   @Test
@@ -129,11 +130,7 @@ class JwtSecurityIntegrationTest {
         buildRawToken(email, Instant.now().minusSeconds(3600), Instant.now().minusSeconds(60));
 
     mockMvc
-        .perform(
-            post("/api/auth/logout")
-                .header("Authorization", "Bearer " + expiredToken)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(Map.of("refreshToken", "x"))))
+        .perform(get("/api/users/me").header("Authorization", "Bearer " + expiredToken))
         .andExpect(status().isUnauthorized());
   }
 
@@ -157,11 +154,10 @@ class JwtSecurityIntegrationTest {
             + accessToken.substring(signatureMiddle + 1);
 
     mockMvc
-        .perform(
-            post("/api/auth/logout")
-                .header("Authorization", "Bearer " + tampered)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(Map.of("refreshToken", "x"))))
+        .perform(get("/api/users/me").header("Authorization", "Bearer " + accessToken))
+        .andExpect(status().isOk());
+    mockMvc
+        .perform(get("/api/users/me").header("Authorization", "Bearer " + tampered))
         .andExpect(status().isUnauthorized());
   }
 
@@ -191,7 +187,7 @@ class JwtSecurityIntegrationTest {
             post("/api/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(registerPayload(email)))
-        .andExpect(status().isCreated());
+        .andExpect(status().isAccepted());
     activateUser(email);
 
     String body =

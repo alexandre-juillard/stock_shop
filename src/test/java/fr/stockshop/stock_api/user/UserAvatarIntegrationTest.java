@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import fr.stockshop.stock_api.TestImages;
 import fr.stockshop.stock_api.TestcontainersConfiguration;
 import fr.stockshop.stock_api.mail.EmailService;
 import fr.stockshop.stock_api.user.entity.User;
@@ -59,10 +60,11 @@ class UserAvatarIntegrationTest {
   private final ObjectMapper objectMapper = new ObjectMapper();
 
   @Test
-  void uploadAvatarStoresFileAndExposesItPublicly() throws Exception {
+  void uploadAvatarStoresCleanedFileReadableOnlyWhenAuthenticated() throws Exception {
     String email = "avatar-upload-" + UUID.randomUUID() + "@test.fr";
     String accessToken = registerActivateAndLogin(email);
-    byte[] imageBytes = new byte[] {(byte) 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a};
+    // Type et nom déclarés faux : le format est déduit du contenu réel (JPEG).
+    byte[] imageBytes = TestImages.jpegWithExif(30, 20, 1);
     MockMultipartFile fichier =
         new MockMultipartFile("file", "avatar.png", "image/png", imageBytes);
 
@@ -82,17 +84,23 @@ class UserAvatarIntegrationTest {
 
     String avatarUrl = objectMapper.readTree(body).get("avatarUrl").asText();
     String nomFichier = avatarUrl.substring(avatarUrl.lastIndexOf('/') + 1);
+    assertThat(nomFichier).endsWith(".jpg");
     Path fichierAvatar = REPERTOIRE_AVATARS_TEST.resolve(nomFichier);
     assertThat(Files.exists(fichierAvatar)).isTrue();
-    assertThat(Files.readAllBytes(fichierAvatar)).containsExactly(imageBytes);
+    byte[] storedBytes = Files.readAllBytes(fichierAvatar);
+    // Métadonnées EXIF (dont la position GPS simulée) supprimées avant stockage.
+    assertThat(TestImages.contains(storedBytes, TestImages.SECRET_METADATA)).isFalse();
+
+    // Photos réservées aux utilisateurs connectés.
+    mockMvc.perform(get(avatarUrl)).andExpect(status().isUnauthorized());
 
     mockMvc
-        .perform(get(avatarUrl))
+        .perform(get(avatarUrl).header("Authorization", "Bearer " + accessToken))
         .andExpect(status().isOk())
         .andExpect(
             result ->
                 assertThat(result.getResponse().getContentAsByteArray())
-                    .containsExactly(imageBytes));
+                    .containsExactly(storedBytes));
   }
 
   @Test
@@ -100,7 +108,7 @@ class UserAvatarIntegrationTest {
     String email = "avatar-delete-" + UUID.randomUUID() + "@test.fr";
     String accessToken = registerActivateAndLogin(email);
     MockMultipartFile fichier =
-        new MockMultipartFile("file", "avatar.webp", "image/webp", new byte[] {1, 2, 3, 4});
+        new MockMultipartFile("file", "avatar.webp", "image/webp", TestImages.webpWithExif());
 
     String body =
         mockMvc
@@ -126,7 +134,9 @@ class UserAvatarIntegrationTest {
     assertThat(user.getAvatarUrl()).isNull();
     assertThat(Files.exists(fichierAvatar)).isFalse();
 
-    mockMvc.perform(get(avatarUrl)).andExpect(status().isNotFound());
+    mockMvc
+        .perform(get(avatarUrl).header("Authorization", "Bearer " + accessToken))
+        .andExpect(status().isNotFound());
   }
 
   @Test
@@ -175,7 +185,7 @@ class UserAvatarIntegrationTest {
                             "password", "Password123!",
                             "firstName", "Alice",
                             "lastName", "Dupont"))))
-        .andExpect(status().isCreated());
+        .andExpect(status().isAccepted());
 
     User user = userRepository.findByEmail(email).orElseThrow();
     user.setActive(true);

@@ -35,6 +35,14 @@ public final class CookieOAuth2AuthorizationRequestRepository
     implements AuthorizationRequestRepository<OAuth2AuthorizationRequest> {
 
   static final String COOKIE_NAME = "oauth2_auth_request";
+
+  /**
+   * Attribut de requête où la requête d'autorisation retirée du cookie reste accessible pendant le
+   * traitement du retour de Google (le gestionnaire de succès y lit le challenge PKCE mobile).
+   */
+  static final String CONSUMED_AUTHORIZATION_REQUEST_ATTRIBUTE =
+      CookieOAuth2AuthorizationRequestRepository.class.getName() + ".CONSUMED";
+
   private static final Duration COOKIE_MAX_AGE = Duration.ofMinutes(3);
   private static final String HMAC_ALGORITHM = "HmacSHA256";
   private static final String SIGNATURE_SEPARATOR = ".";
@@ -71,6 +79,9 @@ public final class CookieOAuth2AuthorizationRequestRepository
       HttpServletRequest request, HttpServletResponse response) {
     OAuth2AuthorizationRequest authorizationRequest = loadAuthorizationRequest(request);
     deleteCookie(request, response);
+    if (authorizationRequest != null) {
+      request.setAttribute(CONSUMED_AUTHORIZATION_REQUEST_ATTRIBUTE, authorizationRequest);
+    }
     return authorizationRequest;
   }
 

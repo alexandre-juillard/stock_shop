@@ -32,14 +32,15 @@ public class SecurityConfig {
     "/api/auth/register",
     "/api/auth/login",
     "/api/auth/refresh",
+    // La possession du refresh token suffit à révoquer sa session : la déconnexion différée (hors
+    // ligne) est envoyée depuis l'écran de connexion, quand il n'y a plus de jeton d'accès.
+    "/api/auth/logout",
     "/api/auth/confirm-email",
     "/api/auth/resend-confirmation",
     "/api/auth/forgot-password",
     "/api/auth/reset-password",
     "/api/auth/oauth2/**",
     "/account/**",
-    "/uploads/avatars/**",
-    "/uploads/products/**",
     "/api/health",
     "/actuator/health",
     "/actuator/health/**",

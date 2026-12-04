@@ -78,8 +78,7 @@ class LocaleIntegrationTest {
                 .header("Accept-Language", "en")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(registerPayload(email)))
-        .andExpect(status().isCreated())
-        .andExpect(jsonPath("$.preferredLocale").value("en"));
+        .andExpect(status().isAccepted());
 
     User user = userRepository.findByEmail(email).orElseThrow();
     assertThat(user.getPreferredLocale()).isEqualTo("en");
@@ -125,7 +124,7 @@ class LocaleIntegrationTest {
             post("/api/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(registerPayload(email)))
-        .andExpect(status().isCreated());
+        .andExpect(status().isAccepted());
 
     User user = userRepository.findByEmail(email).orElseThrow();
     user.setActive(true);
