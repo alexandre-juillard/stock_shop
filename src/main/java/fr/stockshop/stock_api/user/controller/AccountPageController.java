@@ -1,5 +1,6 @@
 package fr.stockshop.stock_api.user.controller;
 
+import fr.stockshop.stock_api.common.validation.PasswordMaxBytesValidator;
 import fr.stockshop.stock_api.exception.ApiException;
 import fr.stockshop.stock_api.user.dto.ConfirmEmailRequest;
 import fr.stockshop.stock_api.user.dto.ResetPasswordRequest;
@@ -42,6 +43,12 @@ public class AccountPageController {
     }
   }
 
+  /**
+   * Le lien envoyé par email porte le jeton dans le fragment ({@code #token=...}), que le
+   * navigateur n'envoie jamais au serveur : il n'apparaît ni dans les logs d'accès ni dans ceux
+   * d'un proxy. La page le recopie dans le formulaire, transmis en POST. {@code ?token=} reste
+   * accepté pour les liens envoyés avant ce changement.
+   */
   @GetMapping("/reset-password")
   public String afficherFormulaireMotDePasse(
       @RequestParam(defaultValue = "") String token, Model model) {
@@ -73,6 +80,9 @@ public class AccountPageController {
   private String validerSaisie(String newPassword, String passwordConfirmation) {
     if (newPassword.length() < LONGUEUR_MINIMALE_MOT_DE_PASSE) {
       return "validation.password.size";
+    }
+    if (!PasswordMaxBytesValidator.fitsInBcrypt(newPassword)) {
+      return "validation.password.tooLong";
     }
     if (!newPassword.equals(passwordConfirmation)) {
       return "page.reset.error.mismatch";

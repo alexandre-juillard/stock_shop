@@ -100,7 +100,40 @@ class EmailServiceTest {
 
     String body = (String) received.getContent();
     assertThat(body).contains("Bob");
-    assertThat(body).contains("token=" + rawToken);
+    // Jeton dans le fragment : jamais transmis au serveur à l'ouverture du lien.
+    assertThat(body).contains("/account/reset-password#token=" + rawToken);
+    assertThat(body).doesNotContain("?token=");
+  }
+
+  @Test
+  void sendPasswordChangedEmailShouldWarnTheAccountOwner() throws Exception {
+    User user =
+        User.builder()
+            .email("pwd-changed-" + UUID.randomUUID() + "@test.fr")
+            .firstName("Chloé")
+            .lastName("Martin")
+            .role(Role.USER)
+            .build();
+
+    emailService.sendPasswordChangedEmail(user);
+
+    if (!greenMail.waitForIncomingEmail(EMAIL_DELIVERY_TIMEOUT_MS, 1)) {
+      emailService.sendPasswordChangedEmail(user);
+      assertThat(greenMail.waitForIncomingEmail(EMAIL_DELIVERY_TIMEOUT_MS, 1)).isTrue();
+    }
+    MimeMessage received = greenMail.getReceivedMessages()[0];
+
+    assertThat(received.getSubject())
+        .isEqualTo("Le mot de passe de votre compte PantryFlow a changé");
+    assertThat(received.getAllRecipients()[0].toString()).isEqualTo(user.getEmail());
+    assertThat((String) received.getContent()).contains("Chloé");
+  }
+
+  @Test
+  void emailAddressesAreMaskedForLogs() {
+    assertThat(EmailService.maskEmail("alice@exemple.fr")).isEqualTo("a***@exemple.fr");
+    assertThat(EmailService.maskEmail("sans-arobase")).isEqualTo("***");
+    assertThat(EmailService.maskEmail(null)).isNull();
   }
 
   @Test

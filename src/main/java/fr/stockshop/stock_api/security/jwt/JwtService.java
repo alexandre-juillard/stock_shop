@@ -22,9 +22,15 @@ import org.springframework.stereotype.Component;
  *
  * <p>Le refresh token n'est pas un JWT : c'est un UUID aléatoire opaque, haché et persisté dans
  * {@code user_sessions} (voir {@code AuthenticationService}).
+ *
+ * <p>Le jeton d'accès porte aussi l'identifiant de cette session ({@code sid}) : le filtre JWT
+ * vérifie qu'elle existe encore, si bien qu'une déconnexion, un changement de mot de passe ou une
+ * suppression de compte l'invalident immédiatement, sans attendre son expiration.
  */
 @Component
 public class JwtService {
+
+  private static final String SESSION_ID_CLAIM = "sid";
 
   @Value("${security.jwt.secret}")
   private String secretKey;
@@ -32,12 +38,21 @@ public class JwtService {
   @Value("${security.jwt.access-token-expiration}")
   private long accessTokenExpiration;
 
-  public String generateAccessToken(User user) {
-    return buildToken(user, accessTokenExpiration, "access");
+  public String generateAccessToken(User user, UUID sessionId) {
+    return buildToken(user, sessionId, accessTokenExpiration, "access");
   }
 
   public String extractUsername(String token) {
     return extractClaim(token, Claims::getSubject);
+  }
+
+  /**
+   * @return la session à laquelle le jeton est rattaché, ou {@code null} pour un jeton sans session
+   *     (émis avant l'ajout de ce rattachement : il est alors refusé)
+   */
+  public UUID extractSessionId(String token) {
+    String sessionId = extractClaim(token, claims -> claims.get(SESSION_ID_CLAIM, String.class));
+    return sessionId == null ? null : UUID.fromString(sessionId);
   }
 
   public <T> T extractClaim(String token, Function<Claims, T> resolver) {
@@ -58,11 +73,12 @@ public class JwtService {
     return extractClaim(token, Claims::getExpiration).before(new Date());
   }
 
-  private String buildToken(User user, long expirationMillis, String type) {
+  private String buildToken(User user, UUID sessionId, long expirationMillis, String type) {
     Instant now = Instant.now();
 
     Map<String, Object> claims = new HashMap<>();
     claims.put("userId", user.getId().toString());
+    claims.put(SESSION_ID_CLAIM, sessionId.toString());
     claims.put("email", user.getEmail());
     claims.put("type", type);
 

@@ -17,6 +17,7 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 
 /**
  * Configuration Spring Security : API stateless authentifiée par JWT. Les endpoints publics (auth,
@@ -71,6 +72,13 @@ public class SecurityConfig {
         // élargissant inutilement la surface d'attaque côté web.
         .cors(AbstractHttpConfigurer::disable)
         .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        // Aucune adresse transmise aux sites tiers : les pages ouvertes depuis les emails
+        // (/account/...) ne divulguent pas leur URL, ni un éventuel jeton qu'elle contiendrait.
+        .headers(
+            headers ->
+                headers.referrerPolicy(
+                    referrer ->
+                        referrer.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)))
         .authorizeHttpRequests(
             auth -> auth.requestMatchers(PUBLIC_ENDPOINTS).permitAll().anyRequest().authenticated())
         .exceptionHandling(

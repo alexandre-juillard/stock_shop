@@ -83,6 +83,9 @@ public class AuthenticationService {
   private final PushTokenRepository pushTokenRepository;
 
   // Limites par adresse email, indépendantes de l'IP du client (voir aussi RateLimitFilter).
+  /** Taille des colonnes {@code first_name} et {@code last_name}. */
+  private static final int MAX_NAME_LENGTH = 100;
+
   private static final int LOGIN_ATTEMPTS_PER_EMAIL = 10;
   private static final Duration LOGIN_WINDOW = Duration.ofMinutes(15);
   private static final int EMAILS_SENT_PER_ADDRESS = 3;
@@ -231,6 +234,10 @@ public class AuthenticationService {
       String avatarUrl,
       String userAgent) {
     email = EmailNormalizer.normalize(email);
+    // Noms fournis par Google : bornés à la taille des colonnes plutôt que de faire échouer la
+    // connexion sur un nom inhabituellement long.
+    firstName = limitLength(firstName);
+    lastName = limitLength(lastName);
     Optional<User> alreadyLinkedUser =
         oauthAccountRepository
             .findByProviderAndProviderUserId(provider, providerUserId)
@@ -413,7 +420,7 @@ public class AuthenticationService {
         userRepository.save(
             User.builder()
                 .email(email)
-                .firstName(firstName != null ? firstName : email)
+                .firstName(firstName != null ? firstName : limitLength(email))
                 .lastName(lastName != null ? lastName : "")
                 .avatarUrl(avatarUrl)
                 .role(Role.USER)
@@ -423,6 +430,12 @@ public class AuthenticationService {
                 .build());
     categoryService.obtenirCategorieParDefaut(user);
     return user;
+  }
+
+  private static String limitLength(String name) {
+    return name == null || name.length() <= MAX_NAME_LENGTH
+        ? name
+        : name.substring(0, MAX_NAME_LENGTH);
   }
 
   private void linkOAuthAccount(
@@ -440,15 +453,16 @@ public class AuthenticationService {
     String rawRefreshToken = UUID.randomUUID().toString();
     long sessionExpiration = rememberMe ? rememberMeSessionExpiration : defaultSessionExpiration;
 
-    userSessionRepository.save(
-        UserSession.builder()
-            .user(user)
-            .tokenHash(tokenService.hashToken(rawRefreshToken))
-            .expiresAt(Instant.now().plusMillis(sessionExpiration))
-            .userAgent(userAgent)
-            .build());
+    UserSession session =
+        userSessionRepository.save(
+            UserSession.builder()
+                .user(user)
+                .tokenHash(tokenService.hashToken(rawRefreshToken))
+                .expiresAt(Instant.now().plusMillis(sessionExpiration))
+                .userAgent(userAgent)
+                .build());
 
-    String accessToken = jwtService.generateAccessToken(user);
+    String accessToken = jwtService.generateAccessToken(user, session.getId());
 
     return new LoginResponse(
         accessToken,
@@ -477,23 +491,14 @@ public class AuthenticationService {
       throw new InvalidTokenException("error.token.refreshExpiredOrRevoked");
     }
 
-    User user = session.getUser();
-    Instant preservedExpiration = session.getExpiresAt();
-    String userAgent = session.getUserAgent();
-    userSessionRepository.delete(session);
-
-    // Rotation : nouveau jeton opaque, même échéance absolue que la session d'origine
-    // (une rotation ne doit pas permettre de prolonger indéfiniment une session).
+    // Rotation : nouveau jeton opaque pour la même session (même identifiant, auquel les jetons
+    // d'accès sont rattachés) et même échéance absolue : une rotation ne doit pas permettre de
+    // prolonger indéfiniment une session. L'ancien refresh token devient inutilisable.
     String rawRefreshToken = UUID.randomUUID().toString();
-    userSessionRepository.save(
-        UserSession.builder()
-            .user(user)
-            .tokenHash(tokenService.hashToken(rawRefreshToken))
-            .expiresAt(preservedExpiration)
-            .userAgent(userAgent)
-            .build());
+    session.setTokenHash(tokenService.hashToken(rawRefreshToken));
+    userSessionRepository.save(session);
 
-    String accessToken = jwtService.generateAccessToken(user);
+    String accessToken = jwtService.generateAccessToken(session.getUser(), session.getId());
     return new AuthResponse(
         accessToken, rawRefreshToken, "Bearer", jwtService.getAccessTokenExpiration());
   }
@@ -574,5 +579,6 @@ public class AuthenticationService {
 
     // Un changement de mot de passe révoque toutes les sessions actives de l'utilisateur.
     userSessionRepository.deleteByUser(user);
+    emailService.sendPasswordChangedEmail(user);
   }
 }

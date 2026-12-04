@@ -1,11 +1,14 @@
 package fr.stockshop.stock_api.security.jwt;
 
+import fr.stockshop.stock_api.user.repository.UserSessionRepository;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.time.Instant;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -19,7 +22,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * Filtre lu à chaque requête : extrait le JWT de l'en-tête {@code Authorization}, le valide, et
- * peuple le {@link SecurityContextHolder} si le token est valide.
+ * peuple le {@link SecurityContextHolder} si le token est valide et que la session à laquelle il
+ * est rattaché existe toujours (pas de déconnexion, de changement de mot de passe ni de suppression
+ * du compte depuis son émission).
  */
 @Component
 @RequiredArgsConstructor
@@ -28,8 +33,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
   private static final String AUTH_HEADER = "Authorization";
   private static final String BEARER_PREFIX = "Bearer ";
 
+  /** Attribut de requête contenant l'identifiant de la session du jeton d'accès authentifié. */
+  public static final String SESSION_ID_ATTRIBUTE = "stockshop.jwt.sessionId";
+
   private final JwtService jwtService;
   private final UserDetailsService userDetailsService;
+  private final UserSessionRepository userSessionRepository;
 
   @Override
   protected void doFilterInternal(
@@ -50,7 +59,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
       String username = jwtService.extractUsername(jwt);
       if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
         UserDetails userDetails = userDetailsService.loadUserByUsername(username);
-        if (jwtService.isTokenValid(jwt, userDetails)) {
+        UUID sessionId = jwtService.extractSessionId(jwt);
+        if (jwtService.isTokenValid(jwt, userDetails) && isSessionActive(sessionId)) {
+          request.setAttribute(SESSION_ID_ATTRIBUTE, sessionId);
           UsernamePasswordAuthenticationToken authToken =
               new UsernamePasswordAuthenticationToken(
                   userDetails, null, userDetails.getAuthorities());
@@ -65,5 +76,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     }
 
     filterChain.doFilter(request, response);
+  }
+
+  private boolean isSessionActive(UUID sessionId) {
+    return sessionId != null
+        && userSessionRepository.existsByIdAndExpiresAtAfter(sessionId, Instant.now());
   }
 }

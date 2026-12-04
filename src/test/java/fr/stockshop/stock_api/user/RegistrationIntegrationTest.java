@@ -167,6 +167,24 @@ class RegistrationIntegrationTest {
   }
 
   @Test
+  void registeringWithTooLongNamesOrPasswordReturnsBadRequestInsteadOfServerError()
+      throws Exception {
+    String email = "long-fields-" + UUID.randomUUID() + "@test.fr";
+
+    mockMvc
+        .perform(
+            post("/api/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(registerPayload(email, "é".repeat(37), "A".repeat(101), "B".repeat(101))))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.fieldErrors.firstName").exists())
+        .andExpect(jsonPath("$.fieldErrors.lastName").exists())
+        .andExpect(jsonPath("$.fieldErrors.password").exists());
+
+    assertThat(userRepository.findByEmail(email)).isEmpty();
+  }
+
+  @Test
   void registeringWithMissingFieldsReturnsBadRequestListingAllInvalidFields() throws Exception {
     String payload = objectMapper.writeValueAsString(Map.of("email", ""));
 

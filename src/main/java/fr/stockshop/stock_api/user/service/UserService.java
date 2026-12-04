@@ -4,6 +4,7 @@ import fr.stockshop.stock_api.common.storage.AvatarStorageService;
 import fr.stockshop.stock_api.exception.EmailAlreadyExistsException;
 import fr.stockshop.stock_api.exception.EmailChangeRequiresPasswordException;
 import fr.stockshop.stock_api.exception.InvalidCurrentPasswordException;
+import fr.stockshop.stock_api.exception.NoPasswordSetException;
 import fr.stockshop.stock_api.exception.UnsupportedLocaleException;
 import fr.stockshop.stock_api.mail.EmailService;
 import fr.stockshop.stock_api.user.dto.AvatarResponse;
@@ -14,7 +15,9 @@ import fr.stockshop.stock_api.user.dto.UserProfileResponse;
 import fr.stockshop.stock_api.user.entity.User;
 import fr.stockshop.stock_api.user.mapper.UserMapper;
 import fr.stockshop.stock_api.user.repository.UserRepository;
+import fr.stockshop.stock_api.user.repository.UserSessionRepository;
 import java.util.List;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -34,6 +37,7 @@ public class UserService {
   private final AvatarStorageService avatarStorageService;
   private final EmailService emailService;
   private final PasswordEncoder passwordEncoder;
+  private final UserSessionRepository userSessionRepository;
 
   @Value("#{'${app.i18n.supported-locales:fr,en}'.split(',')}")
   private List<String> supportedLocales;
@@ -112,6 +116,32 @@ public class UserService {
 
     // L'email ne part qu'une fois la suppression validée en base, jamais en cas de rollback.
     runAfterCommit(() -> emailService.sendAccountDeletedEmail(currentUser));
+  }
+
+  /**
+   * Remplace le mot de passe après vérification de l'actuel. Les autres appareils sont déconnectés
+   * (leurs sessions, et donc leurs jetons d'accès, sont révoquées) ; celui qui fait la demande
+   * reste connecté. Un email d'alerte est envoyé au titulaire.
+   *
+   * @param currentSessionId session du jeton d'accès utilisé pour la demande, conservée
+   */
+  @Transactional
+  public void changePassword(
+      User currentUser, String currentPassword, String newPassword, UUID currentSessionId) {
+    if (currentUser.getPasswordHash() == null) {
+      throw new NoPasswordSetException();
+    }
+    verifyCurrentPassword(currentUser, currentPassword);
+
+    currentUser.setPasswordHash(passwordEncoder.encode(newPassword));
+    userRepository.save(currentUser);
+    if (currentSessionId == null) {
+      userSessionRepository.deleteByUser(currentUser);
+    } else {
+      userSessionRepository.deleteByUserAndIdNot(currentUser, currentSessionId);
+    }
+
+    runAfterCommit(() -> emailService.sendPasswordChangedEmail(currentUser));
   }
 
   private void verifyCurrentPassword(User currentUser, String currentPassword) {

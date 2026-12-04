@@ -22,6 +22,7 @@ import fr.stockshop.stock_api.user.entity.OauthLinkContext;
 import fr.stockshop.stock_api.user.entity.Role;
 import fr.stockshop.stock_api.user.entity.User;
 import fr.stockshop.stock_api.user.repository.OauthAccountRepository;
+import fr.stockshop.stock_api.user.repository.OauthExchangeCodeRepository;
 import fr.stockshop.stock_api.user.repository.OauthLinkContextRepository;
 import fr.stockshop.stock_api.user.repository.OauthLinkDecisionRepository;
 import fr.stockshop.stock_api.user.repository.UserRepository;
@@ -64,6 +65,7 @@ class OAuth2LoginIntegrationTest {
   @Autowired private OauthAccountRepository oauthAccountRepository;
   @Autowired private OauthLinkContextRepository oauthLinkContextRepository;
   @Autowired private OauthLinkDecisionRepository oauthLinkDecisionRepository;
+  @Autowired private OauthExchangeCodeRepository oauthExchangeCodeRepository;
   @Autowired private PasswordEncoder passwordEncoder;
   @Autowired private TokenService tokenService;
   @Autowired private OAuth2ExchangeCodeService exchangeCodeService;
@@ -126,6 +128,43 @@ class OAuth2LoginIntegrationTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.accessToken").isNotEmpty())
         .andExpect(jsonPath("$.refreshToken").isNotEmpty());
+  }
+
+  @Test
+  void pendingExchangeResultIsStoredEncrypted() throws Exception {
+    OAuth2LoginOutcome outcome =
+        authenticationService.loginWithOAuth2(
+            "google",
+            UUID.randomUUID().toString(),
+            "google-encrypted-" + UUID.randomUUID() + "@test.fr",
+            "Alice",
+            "Dupont",
+            null,
+            "junit");
+    String code = exchangeCodeService.create(outcome, challengeOf(CODE_VERIFIER));
+
+    String storedPayload =
+        oauthExchangeCodeRepository
+            .findByCodeHash(tokenService.hashToken(code))
+            .orElseThrow()
+            .getPayload();
+    // Ni les jetons ni même la structure JSON ne sont lisibles en base sans le code.
+    assertThat(storedPayload)
+        .doesNotContain(outcome.tokens().accessToken())
+        .doesNotContain(outcome.tokens().refreshToken())
+        .doesNotContain("accessToken");
+  }
+
+  @Test
+  void googleNamesLongerThanColumnsAreTruncatedInsteadOfFailing() {
+    String email = "google-long-" + UUID.randomUUID() + "@test.fr";
+
+    authenticationService.loginWithOAuth2(
+        "google", UUID.randomUUID().toString(), email, "A".repeat(150), "B".repeat(150), null, "j");
+
+    User user = userRepository.findByEmail(email).orElseThrow();
+    assertThat(user.getFirstName()).hasSize(100);
+    assertThat(user.getLastName()).hasSize(100);
   }
 
   @Test

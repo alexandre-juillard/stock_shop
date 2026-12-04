@@ -2,6 +2,7 @@ package fr.stockshop.stock_api.user;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -129,6 +130,8 @@ class ForgotAndResetPasswordIntegrationTest {
     assertThat(user.getResetTokenExpiresAt()).isNull();
     assertThat(userSessionRepository.findByTokenHash(tokenService.hashToken(refreshToken)))
         .isEmpty();
+    // Le titulaire est prévenu du changement.
+    verify(emailService).sendPasswordChangedEmail(argThat(u -> email.equals(u.getEmail())));
 
     // Le token utilisé ne doit plus être réutilisable.
     mockMvc

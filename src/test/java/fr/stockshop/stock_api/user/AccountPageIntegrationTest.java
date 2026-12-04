@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -74,6 +75,29 @@ class AccountPageIntegrationTest {
         .andExpect(status().isOk())
         .andExpect(content().string(containsString("name=\"newPassword\"")))
         .andExpect(content().string(containsString("value=\"abc\"")));
+  }
+
+  @Test
+  void resetPasswordPageReadsTokenFromFragmentAndSendsNoReferrer() throws Exception {
+    // Lien de l'email : /account/reset-password#token=... (le fragment n'arrive pas au serveur).
+    mockMvc
+        .perform(get("/account/reset-password"))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Referrer-Policy", "no-referrer"))
+        .andExpect(content().string(containsString("window.location.hash")))
+        .andExpect(content().string(containsString("id=\"token\"")));
+  }
+
+  @Test
+  void resetPasswordFormRejectsPasswordLongerThanBcryptLimit() throws Exception {
+    mockMvc
+        .perform(
+            post("/account/reset-password")
+                .param("token", "peu-importe")
+                .param("newPassword", "é".repeat(37))
+                .param("passwordConfirmation", "é".repeat(37)))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString("72")));
   }
 
   @Test

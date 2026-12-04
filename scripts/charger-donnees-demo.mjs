@@ -4,8 +4,12 @@
 // base via le conteneur PostgreSQL.
 //
 // Usage :
-//   node scripts/charger-donnees-demo.mjs --email moi@exemple.fr --password "MotDePasse123!" \
+//   node scripts/charger-donnees-demo.mjs --email moi@exemple.fr \
 //     [--prenom Alex] [--nom Martin] [--api http://localhost:8080] [--langue fr]
+//
+// Le mot de passe du compte est demandé au clavier (saisie masquée), ou lu dans la variable
+// d'environnement DEMO_PASSWORD. Il n'est jamais passé en argument : il resterait sinon dans
+// l'historique du terminal et serait visible dans la liste des processus.
 //
 // DB_USER et DB_NAME sont lus dans le fichier .env du projet.
 
@@ -21,10 +25,63 @@ const args = Object.fromEntries(
 
 const API = args.api ?? 'http://localhost:8080';
 const EMAIL = args.email;
-const MOT_DE_PASSE = args.password;
 const LANGUE = args.langue ?? 'fr';
-if (!EMAIL || !MOT_DE_PASSE) {
-  console.error('Paramètres requis : --email et --password');
+if (args.password !== undefined) {
+  console.error(
+    "--password n'est plus accepté (il resterait dans l'historique du terminal) : le mot de passe" +
+      ' est demandé au clavier, ou lu dans DEMO_PASSWORD.'
+  );
+  process.exit(1);
+}
+if (!EMAIL) {
+  console.error('Paramètre requis : --email');
+  process.exit(1);
+}
+
+/** Lit une saisie au clavier sans l'afficher. */
+function demanderMotDePasse(question) {
+  return new Promise((resolve, reject) => {
+    if (!process.stdin.isTTY) {
+      console.error('Pas de terminal interactif : renseignez la variable DEMO_PASSWORD.');
+      process.exit(1);
+    }
+    process.stdout.write(question);
+    process.stdin.setRawMode(true);
+    process.stdin.resume();
+    process.stdin.setEncoding('utf8');
+    let saisie = '';
+    const terminer = () => {
+      process.stdin.setRawMode(false);
+      process.stdin.pause();
+      process.stdin.removeListener('data', surTouche);
+      process.stdout.write('\n');
+    };
+    const surTouche = (touches) => {
+      for (const touche of touches) {
+        if (touche === '\r' || touche === '\n') {
+          terminer();
+          resolve(saisie);
+          return;
+        }
+        if (touche === '\u0003') {
+          terminer();
+          reject(new Error('Saisie annulée'));
+          return;
+        }
+        if (touche === '\u007f' || touche === '\b') {
+          saisie = saisie.slice(0, -1);
+        } else {
+          saisie += touche;
+        }
+      }
+    };
+    process.stdin.on('data', surTouche);
+  });
+}
+
+const MOT_DE_PASSE = process.env.DEMO_PASSWORD || (await demanderMotDePasse('Mot de passe du compte : '));
+if (!MOT_DE_PASSE) {
+  console.error('Mot de passe requis');
   process.exit(1);
 }
 

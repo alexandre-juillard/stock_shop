@@ -86,7 +86,9 @@ public class EmailService {
     Locale locale = resolveLocale(user);
     Context context = new Context(locale);
     context.setVariable(FIRST_NAME_VARIABLE, user.getFirstName());
-    context.setVariable("resetLink", publicBaseUrl + resetPasswordPath + "?token=" + rawToken);
+    // Jeton dans le fragment (#) : le navigateur ne l'envoie jamais au serveur, il n'apparaît donc
+    // dans aucun log d'accès (voir AccountPageController).
+    context.setVariable("resetLink", publicBaseUrl + resetPasswordPath + "#token=" + rawToken);
     context.setVariable("expirationHours", resetTokenExpiration.toHours());
 
     String subject = messageSource.getMessage("email.resetPassword.subject", null, locale);
@@ -138,6 +140,20 @@ public class EmailService {
   }
 
   /**
+   * Alerte le titulaire que son mot de passe vient d'être changé (depuis l'application ou par le
+   * lien « mot de passe oublié ») : si ce n'est pas lui, il le sait immédiatement.
+   */
+  @Async
+  public void sendPasswordChangedEmail(User user) {
+    Locale locale = resolveLocale(user);
+    Context context = new Context(locale);
+    context.setVariable(FIRST_NAME_VARIABLE, user.getFirstName());
+
+    String subject = messageSource.getMessage("email.passwordChanged.subject", null, locale);
+    send(user.getEmail(), subject, "email/password-changed", context);
+  }
+
+  /**
    * Langue du destinataire, telle qu'enregistrée sur son compte (voir {@code
    * User.preferredLocale}).
    */
@@ -159,7 +175,20 @@ public class EmailService {
       mailSender.send(message);
     } catch (MessagingException | MailException ex) {
       // AC-3 : un échec d'envoi ne doit jamais faire échouer la requête HTTP appelante.
-      log.error("Échec de l'envoi de l'email '{}' à {}", templateName, to, ex);
+      // L'adresse est masquée : une donnée personnelle n'a rien à faire dans les logs.
+      log.error("Échec de l'envoi de l'email '{}' à {}", templateName, maskEmail(to), ex);
     }
+  }
+
+  /** {@code alice@exemple.fr} devient {@code a***@exemple.fr}. */
+  static String maskEmail(String email) {
+    if (email == null) {
+      return null;
+    }
+    int at = email.indexOf('@');
+    if (at <= 0) {
+      return "***";
+    }
+    return email.charAt(0) + "***" + email.substring(at);
   }
 }
