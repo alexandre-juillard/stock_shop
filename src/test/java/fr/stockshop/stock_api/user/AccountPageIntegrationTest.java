@@ -138,7 +138,7 @@ class AccountPageIntegrationTest {
                             "Alice",
                             "lastName",
                             "Dupont"))))
-        .andExpect(status().isCreated());
+        .andExpect(status().isAccepted());
 
     ArgumentCaptor<String> tokenCaptor = ArgumentCaptor.forClass(String.class);
     verify(emailService).sendAccountConfirmationEmail(any(), tokenCaptor.capture());

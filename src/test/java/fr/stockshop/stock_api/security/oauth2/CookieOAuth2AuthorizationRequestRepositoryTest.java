@@ -32,6 +32,26 @@ class CookieOAuth2AuthorizationRequestRepositoryTest {
   }
 
   @Test
+  void codeChallengeSurvivesTheCookieAndIsExposedWhenTheRequestIsConsumed() {
+    OAuth2AuthorizationRequest original =
+        OAuth2AuthorizationRequest.from(authorizationRequest("state-pkce"))
+            .attributes(attributes -> attributes.put(MobilePkce.CODE_CHALLENGE_ATTRIBUTE, "abc"))
+            .build();
+    MockHttpServletRequest callback = withCookie(saveAndReadCookieValue(original));
+
+    OAuth2AuthorizationRequest removed =
+        repository.removeAuthorizationRequest(callback, new MockHttpServletResponse());
+
+    assertThat(removed).isNotNull();
+    assertThat((String) removed.getAttribute(MobilePkce.CODE_CHALLENGE_ATTRIBUTE)).isEqualTo("abc");
+    assertThat(
+            callback.getAttribute(
+                CookieOAuth2AuthorizationRequestRepository
+                    .CONSUMED_AUTHORIZATION_REQUEST_ATTRIBUTE))
+        .isSameAs(removed);
+  }
+
+  @Test
   void cookieIsHttpOnlyAndSameSiteLax() {
     MockHttpServletResponse response = new MockHttpServletResponse();
     repository.saveAuthorizationRequest(

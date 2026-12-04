@@ -24,7 +24,8 @@ Copy-Item .env.example .env
 
 | Variable | Rôle |
 |---|---|
-| `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_PORT` | Base PostgreSQL |
+| `SPRING_PROFILES_ACTIVE` | `dev` en local (Swagger, logs détaillés, Mailpit). Absent = `prod` |
+| `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_PORT` | Base PostgreSQL (mot de passe obligatoire, même en dev) |
 | `JWT_SECRET` | Secret de signature des JWT (64 octets aléatoires en base64) |
 | `JWT_ACCESS_TOKEN_EXPIRATION`, `JWT_REFRESH_TOKEN_EXPIRATION`, `SESSION_DEFAULT_EXPIRATION` | Durées de session (ms) |
 | `SMTP_*`, `MAIL_FROM` | Envoi des emails. Vide = Mailpit (Docker), interface sur http://localhost:8025 |
@@ -32,7 +33,8 @@ Copy-Item .env.example .env
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OAUTH2_MOBILE_REDIRECT_URI` | Connexion Google (voir plus bas) |
 | `EXPO_ACCESS_TOKEN` | Facultatif : jeton du service push Expo si la « sécurité renforcée » est activée sur expo.dev |
 | `EXPIRATION_NOTIFICATION_CRON` | Heure du job de notification d'expiration (défaut : 8 h, Europe/Paris) |
-| `PGADMIN_EMAIL`, `PGADMIN_PASSWORD`, `PGADMIN_PORT` | Interface pgAdmin |
+| `PGADMIN_EMAIL`, `PGADMIN_PASSWORD`, `PGADMIN_PORT` | Interface pgAdmin (mot de passe obligatoire) |
+| `SERVER_FORWARD_HEADERS_STRATEGY` | Facultatif. `native` par défaut : les en-têtes `X-Forwarded-*` ne sont acceptés que depuis une adresse privée (tunnel, reverse proxy) |
 
 ## Lancer en local (Docker)
 
@@ -48,6 +50,8 @@ docker compose up -d --build
 | Santé | http://localhost:8080/actuator/health |
 | Mailpit (emails reçus) | http://localhost:8025 |
 | pgAdmin | http://localhost:5050 |
+
+PostgreSQL, Mailpit et pgAdmin ne sont publiés que sur la machine hôte (`127.0.0.1`) : ils ne sont pas joignables depuis le réseau local. Seule l'API (port 8080) l'est, pour l'app mobile.
 
 Commandes utiles :
 

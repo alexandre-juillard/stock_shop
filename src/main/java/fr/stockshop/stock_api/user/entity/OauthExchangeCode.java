@@ -19,8 +19,9 @@ import org.hibernate.annotations.CreationTimestamp;
  * Code d'échange à usage unique remis à l'app mobile lors de la redirection consécutive à une
  * connexion OAuth2 (Google...). Le résultat métier complet ({@code
  * fr.stockshop.stock_api.user.dto.OAuth2LoginOutcome}, sérialisé en JSON) est conservé côté serveur
- * le temps que l'app l'échange via GET /api/auth/oauth2/exchange, plutôt que d'inclure des jetons
- * sensibles directement dans l'URL du deep link.
+ * le temps que l'app l'échange via POST /api/auth/oauth2/exchange, plutôt que d'inclure des jetons
+ * sensibles directement dans l'URL du deep link. L'échange exige le secret PKCE dont l'empreinte
+ * est conservée ici ({@code codeChallenge}).
  */
 @Entity
 @Table(name = "oauth_exchange_codes")
@@ -37,6 +38,9 @@ public class OauthExchangeCode {
 
   @Column(name = "code_hash", nullable = false, length = 255)
   private String codeHash;
+
+  @Column(name = "code_challenge", nullable = false, length = 43)
+  private String codeChallenge;
 
   @Column(nullable = false, columnDefinition = "TEXT")
   private String payload;

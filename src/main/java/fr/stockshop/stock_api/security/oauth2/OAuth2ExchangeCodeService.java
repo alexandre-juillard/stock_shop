@@ -30,28 +30,37 @@ public class OAuth2ExchangeCodeService {
   @Value("${app.oauth2.exchange-code-expiration:2m}")
   private Duration exchangeCodeExpiration;
 
+  /**
+   * @param codeChallenge empreinte S256 du secret PKCE de l'app mobile (voir {@link MobilePkce}) :
+   *     seul le détenteur de ce secret pourra consommer le code.
+   */
   @Transactional
-  public String create(OAuth2LoginOutcome outcome) {
+  public String create(OAuth2LoginOutcome outcome, String codeChallenge) {
     String rawCode = tokenService.generateToken();
     repository.save(
         OauthExchangeCode.builder()
             .codeHash(tokenService.hashToken(rawCode))
+            .codeChallenge(codeChallenge)
             .payload(serialize(outcome))
             .expiresAt(Instant.now().plus(exchangeCodeExpiration))
             .build());
     return rawCode;
   }
 
-  /** Le code est à usage unique : il est supprimé dès sa première consommation, réussie ou non. */
-  @Transactional
-  public OAuth2LoginOutcome consume(String rawCode) {
+  /**
+   * Le code est à usage unique : il est supprimé dès sa première consommation, réussie ou non (un
+   * mauvais secret PKCE le grille aussi, pour empêcher toute tentative répétée).
+   */
+  @Transactional(noRollbackFor = InvalidExchangeCodeException.class)
+  public OAuth2LoginOutcome consume(String rawCode, String codeVerifier) {
     OauthExchangeCode entity =
         repository
             .findByCodeHash(tokenService.hashToken(rawCode))
             .orElseThrow(InvalidExchangeCodeException::new);
     repository.delete(entity);
 
-    if (entity.getExpiresAt().isBefore(Instant.now())) {
+    if (entity.getExpiresAt().isBefore(Instant.now())
+        || !MobilePkce.verifierMatchesChallenge(codeVerifier, entity.getCodeChallenge())) {
       throw new InvalidExchangeCodeException();
     }
     return deserialize(entity.getPayload());

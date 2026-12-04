@@ -106,6 +106,21 @@ public class EmailService {
   }
 
   /**
+   * Prévient le titulaire d'une adresse qu'une inscription a été tentée avec elle alors qu'un
+   * compte existe déjà. L'API répond à cette inscription exactement comme à une nouvelle, pour ne
+   * pas révéler l'existence du compte : seul le propriétaire de la boîte mail l'apprend.
+   */
+  @Async
+  public void sendAccountAlreadyExistsEmail(User user) {
+    Locale locale = resolveLocale(user);
+    Context context = new Context(locale);
+    context.setVariable("firstName", user.getFirstName());
+
+    String subject = messageSource.getMessage("email.accountAlreadyExists.subject", null, locale);
+    send(user.getEmail(), subject, "email/account-already-exists", context);
+  }
+
+  /**
    * Prévient l'ancienne adresse qu'elle n'est plus celle du compte. Si le changement ne vient pas
    * du titulaire, il le sait immédiatement.
    */

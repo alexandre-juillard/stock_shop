@@ -1,17 +1,19 @@
 package fr.stockshop.stock_api.user.controller;
 
+import fr.stockshop.stock_api.exception.InvalidCodeChallengeException;
 import fr.stockshop.stock_api.user.dto.AuthResponse;
 import fr.stockshop.stock_api.user.dto.ConfirmEmailRequest;
 import fr.stockshop.stock_api.user.dto.ForgotPasswordRequest;
 import fr.stockshop.stock_api.user.dto.LinkDecisionRequest;
 import fr.stockshop.stock_api.user.dto.LoginRequest;
 import fr.stockshop.stock_api.user.dto.LoginResponse;
+import fr.stockshop.stock_api.user.dto.LogoutRequest;
+import fr.stockshop.stock_api.user.dto.OAuth2ExchangeRequest;
 import fr.stockshop.stock_api.user.dto.OAuth2LoginOutcome;
 import fr.stockshop.stock_api.user.dto.RefreshTokenRequest;
 import fr.stockshop.stock_api.user.dto.RegisterRequest;
 import fr.stockshop.stock_api.user.dto.ResendConfirmationRequest;
 import fr.stockshop.stock_api.user.dto.ResetPasswordRequest;
-import fr.stockshop.stock_api.user.dto.UserResponse;
 import fr.stockshop.stock_api.user.service.AuthenticationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -38,9 +40,11 @@ public class AuthController {
   @PostMapping("/register")
   @Operation(
       summary =
-          "Créer un compte utilisateur (rôle USER par défaut, inactif jusqu'à confirmation par email)")
-  public ResponseEntity<UserResponse> register(@Valid @RequestBody RegisterRequest request) {
-    return ResponseEntity.status(HttpStatus.CREATED).body(authenticationService.register(request));
+          "Créer un compte utilisateur (inactif jusqu'à confirmation par email). Réponse identique si"
+              + " l'adresse a déjà un compte : son titulaire est alors prévenu par email")
+  public ResponseEntity<Void> register(@Valid @RequestBody RegisterRequest request) {
+    authenticationService.register(request);
+    return ResponseEntity.status(HttpStatus.ACCEPTED).build();
   }
 
   @PostMapping("/confirm-email")
@@ -73,9 +77,11 @@ public class AuthController {
   }
 
   @PostMapping("/logout")
-  @Operation(summary = "Révoquer un refresh token (déconnexion)")
-  public ResponseEntity<Void> logout(@Valid @RequestBody RefreshTokenRequest request) {
-    authenticationService.logout(request.refreshToken());
+  @Operation(
+      summary =
+          "Révoquer un refresh token (déconnexion) et désenregistrer le jeton push de l'appareil")
+  public ResponseEntity<Void> logout(@Valid @RequestBody LogoutRequest request) {
+    authenticationService.logout(request.refreshToken(), request.pushToken());
     return ResponseEntity.noContent().build();
   }
 
@@ -104,9 +110,16 @@ public class AuthController {
   }
 
   @GetMapping("/oauth2/google")
-  @Operation(summary = "Rediriger (302) vers la page de consentement Google")
-  public ResponseEntity<Void> redirectToGoogle() {
-    throw new UnsupportedOperationException("Géré par Spring Security, jamais appelé directement");
+  @Operation(
+      summary =
+          "Rediriger (302) vers la page de consentement Google. Exige code_challenge : empreinte"
+              + " S256 (base64url) du secret PKCE de l'app")
+  public ResponseEntity<Void> redirectToGoogle(
+      @RequestParam(name = "code_challenge", required = false) String codeChallenge) {
+    // Spring Security intercepte la requête et redirige vers Google dès que code_challenge est
+    // valide (voir GoogleOnlyAuthorizationRequestResolver) : on n'arrive ici que dans le cas
+    // contraire.
+    throw new InvalidCodeChallengeException();
   }
 
   @GetMapping("/oauth2/callback")
@@ -117,12 +130,15 @@ public class AuthController {
     throw new UnsupportedOperationException("Géré par Spring Security, jamais appelé directement");
   }
 
-  @GetMapping("/oauth2/exchange")
+  @PostMapping("/oauth2/exchange")
   @Operation(
       summary =
-          "Échanger le code reçu via le deep link mobile contre les jetons (ou une demande de liaison de compte)")
-  public ResponseEntity<Object> exchangeOAuth2Code(@RequestParam String code) {
-    OAuth2LoginOutcome outcome = authenticationService.exchangeOAuth2Code(code);
+          "Échanger le code reçu via le deep link mobile, avec le secret PKCE, contre les jetons (ou"
+              + " une demande de liaison de compte)")
+  public ResponseEntity<Object> exchangeOAuth2Code(
+      @Valid @RequestBody OAuth2ExchangeRequest request) {
+    OAuth2LoginOutcome outcome =
+        authenticationService.exchangeOAuth2Code(request.code(), request.codeVerifier());
     return ResponseEntity.ok(outcome.requiresLink() ? outcome.linkRequired() : outcome.tokens());
   }
 }

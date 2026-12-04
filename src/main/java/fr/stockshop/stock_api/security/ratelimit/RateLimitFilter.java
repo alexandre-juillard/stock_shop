@@ -39,6 +39,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
           Map.entry("/api/auth/reset-password", new Rule(10, Duration.ofMinutes(15))),
           Map.entry("/api/auth/confirm-email", new Rule(20, Duration.ofMinutes(15))),
           Map.entry("/api/auth/refresh", new Rule(30, Duration.ofMinutes(5))),
+          Map.entry("/api/auth/logout", new Rule(30, Duration.ofMinutes(5))),
           Map.entry("/api/auth/oauth2/exchange", new Rule(20, Duration.ofMinutes(5))),
           Map.entry("/api/auth/oauth2/link-decision", new Rule(20, Duration.ofMinutes(5))),
           Map.entry("/account/confirm", new Rule(20, Duration.ofMinutes(15))),

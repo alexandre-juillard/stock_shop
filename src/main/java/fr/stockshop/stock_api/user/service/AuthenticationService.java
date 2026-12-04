@@ -2,8 +2,6 @@ package fr.stockshop.stock_api.user.service;
 
 import fr.stockshop.stock_api.category.service.CategoryService;
 import fr.stockshop.stock_api.common.util.EmailNormalizer;
-import fr.stockshop.stock_api.exception.AccountAlreadyActiveException;
-import fr.stockshop.stock_api.exception.EmailAlreadyExistsException;
 import fr.stockshop.stock_api.exception.InvalidLinkContextException;
 import fr.stockshop.stock_api.exception.InvalidTokenException;
 import fr.stockshop.stock_api.exception.ResetTokenExpiredException;
@@ -11,8 +9,8 @@ import fr.stockshop.stock_api.exception.ResetTokenNotFoundException;
 import fr.stockshop.stock_api.exception.TokenExpiredException;
 import fr.stockshop.stock_api.exception.TokenNotFoundException;
 import fr.stockshop.stock_api.exception.TooManyRequestsException;
-import fr.stockshop.stock_api.exception.UserNotFoundException;
 import fr.stockshop.stock_api.mail.EmailService;
+import fr.stockshop.stock_api.notification.repository.PushTokenRepository;
 import fr.stockshop.stock_api.security.TokenService;
 import fr.stockshop.stock_api.security.jwt.JwtService;
 import fr.stockshop.stock_api.security.oauth2.OAuth2ExchangeCodeService;
@@ -29,14 +27,12 @@ import fr.stockshop.stock_api.user.dto.RefreshTokenRequest;
 import fr.stockshop.stock_api.user.dto.RegisterRequest;
 import fr.stockshop.stock_api.user.dto.ResendConfirmationRequest;
 import fr.stockshop.stock_api.user.dto.ResetPasswordRequest;
-import fr.stockshop.stock_api.user.dto.UserResponse;
 import fr.stockshop.stock_api.user.entity.OauthAccount;
 import fr.stockshop.stock_api.user.entity.OauthLinkContext;
 import fr.stockshop.stock_api.user.entity.OauthLinkDecision;
 import fr.stockshop.stock_api.user.entity.Role;
 import fr.stockshop.stock_api.user.entity.User;
 import fr.stockshop.stock_api.user.entity.UserSession;
-import fr.stockshop.stock_api.user.mapper.UserMapper;
 import fr.stockshop.stock_api.user.repository.OauthAccountRepository;
 import fr.stockshop.stock_api.user.repository.OauthLinkContextRepository;
 import fr.stockshop.stock_api.user.repository.OauthLinkDecisionRepository;
@@ -80,10 +76,11 @@ public class AuthenticationService {
   @Lazy private final AuthenticationManager authenticationManager;
   private final TokenService tokenService;
   private final EmailService emailService;
-  private final UserMapper userMapper;
+
   private final OAuth2ExchangeCodeService oAuth2ExchangeCodeService;
   private final CategoryService categoryService;
   private final RateLimiter rateLimiter;
+  private final PushTokenRepository pushTokenRepository;
 
   // Limites par adresse email, indépendantes de l'IP du client (voir aussi RateLimitFilter).
   private static final int LOGIN_ATTEMPTS_PER_EMAIL = 10;
@@ -106,10 +103,21 @@ public class AuthenticationService {
   @Value("${app.oauth2.link-context-expiration:10m}")
   private Duration linkContextExpiration;
 
+  /**
+   * Inscription. La réponse est identique que l'adresse soit libre ou déjà prise, pour ne pas
+   * révéler quelles adresses ont un compte : dans le second cas, aucun compte n'est créé et le
+   * titulaire de l'adresse est prévenu par email.
+   */
   @Transactional
-  public UserResponse register(RegisterRequest request) {
-    if (userRepository.existsByEmail(request.email())) {
-      throw new EmailAlreadyExistsException(request.email());
+  public void register(RegisterRequest request) {
+    // Hachage calculé dans tous les cas : sans lui, une adresse déjà prise répondrait sensiblement
+    // plus vite (BCrypt est volontairement lent) et se trahirait par le temps de réponse.
+    String passwordHash = passwordEncoder.encode(request.password());
+
+    Optional<User> existingUser = userRepository.findByEmail(request.email());
+    if (existingUser.isPresent()) {
+      notifyExistingAccount(existingUser.get());
+      return;
     }
 
     String rawConfirmationToken = tokenService.generateToken();
@@ -117,7 +125,7 @@ public class AuthenticationService {
     User user =
         User.builder()
             .email(request.email())
-            .passwordHash(passwordEncoder.encode(request.password()))
+            .passwordHash(passwordHash)
             .firstName(request.firstName())
             .lastName(request.lastName())
             .role(Role.USER)
@@ -130,8 +138,15 @@ public class AuthenticationService {
     categoryService.obtenirCategorieParDefaut(user);
 
     emailService.sendAccountConfirmationEmail(user, rawConfirmationToken);
+  }
 
-    return userMapper.toResponse(user);
+  private void notifyExistingAccount(User user) {
+    if (rateLimiter
+        .tryAcquire(
+            "register-existing:" + user.getEmail(), EMAILS_SENT_PER_ADDRESS, EMAIL_SENDING_WINDOW)
+        .allowed()) {
+      emailService.sendAccountAlreadyExistsEmail(user);
+    }
   }
 
   @Transactional
@@ -163,14 +178,14 @@ public class AuthenticationService {
       throw new TooManyRequestsException();
     }
 
-    User user =
-        userRepository
-            .findByEmail(request.email())
-            .orElseThrow(() -> new UserNotFoundException(request.email()));
-
-    if (user.isActive()) {
-      throw new AccountAlreadyActiveException(request.email());
+    // Même réponse que le compte existe, soit déjà actif ou soit inconnu : l'email n'est envoyé
+    // que pour un compte en attente de confirmation.
+    Optional<User> pendingUser =
+        userRepository.findByEmail(request.email()).filter(user -> !user.isActive());
+    if (pendingUser.isEmpty()) {
+      return;
     }
+    User user = pendingUser.get();
 
     String rawConfirmationToken = tokenService.generateToken();
     user.setConfirmationTokenHash(tokenService.hashToken(rawConfirmationToken));
@@ -288,8 +303,8 @@ public class AuthenticationService {
    * OAuth2 (voir {@link OAuth2ExchangeCodeService}) contre le résultat de connexion (jetons, ou
    * demande de liaison de compte).
    */
-  public OAuth2LoginOutcome exchangeOAuth2Code(String code) {
-    return oAuth2ExchangeCodeService.consume(code);
+  public OAuth2LoginOutcome exchangeOAuth2Code(String code, String codeVerifier) {
+    return oAuth2ExchangeCodeService.consume(code, codeVerifier);
   }
 
   /**
@@ -484,9 +499,22 @@ public class AuthenticationService {
   }
 
   @Transactional
-  public void logout(String refreshToken) {
+  public void logout(String refreshToken, String pushToken) {
     String tokenHash = tokenService.hashToken(refreshToken);
-    userSessionRepository.findByTokenHash(tokenHash).ifPresent(userSessionRepository::delete);
+    userSessionRepository
+        .findByTokenHash(tokenHash)
+        .ifPresent(
+            session -> {
+              userSessionRepository.delete(session);
+              // Le jeton push n'est retiré que s'il appartient bien au titulaire de la session :
+              // un refresh token valide ne doit pas permettre de couper les notifications d'autrui.
+              if (pushToken != null && !pushToken.isBlank()) {
+                pushTokenRepository
+                    .findByToken(pushToken)
+                    .filter(token -> token.getUser().getId().equals(session.getUser().getId()))
+                    .ifPresent(pushTokenRepository::delete);
+              }
+            });
   }
 
   @Transactional
@@ -534,6 +562,14 @@ public class AuthenticationService {
     user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
     user.setResetTokenHash(null);
     user.setResetTokenExpiresAt(null);
+    if (!user.isActive()) {
+      // Le lien reçu par email prouve la possession de l'adresse, comme une confirmation de compte.
+      // Le mot de passe choisi à l'inscription (peut-être par un tiers) vient d'être remplacé.
+      user.setActive(true);
+      user.setEmailConfirmedAt(Instant.now());
+      user.setConfirmationTokenHash(null);
+      user.setConfirmationTokenExpiresAt(null);
+    }
     userRepository.save(user);
 
     // Un changement de mot de passe révoque toutes les sessions actives de l'utilisateur.

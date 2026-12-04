@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -35,6 +36,18 @@ public class AuthenticationBeansConfig {
   public AuthenticationProvider authenticationProvider(PasswordEncoder passwordEncoder) {
     DaoAuthenticationProvider provider = new DaoAuthenticationProvider(userDetailsService);
     provider.setPasswordEncoder(passwordEncoder);
+    // Par défaut, Spring vérifie que le compte est activé AVANT le mot de passe : « compte non
+    // confirmé » (403) répondait alors à n'importe qui, révélant qu'un compte existe pour cette
+    // adresse. Ce contrôle n'a lieu qu'une fois le mot de passe vérifié ; sinon, la réponse est la
+    // même que pour une adresse inconnue (401). Les autres états (verrouillé, expiré) ne sont pas
+    // utilisés par l'application.
+    provider.setPreAuthenticationChecks(user -> {});
+    provider.setPostAuthenticationChecks(
+        user -> {
+          if (!user.isEnabled()) {
+            throw new DisabledException("Compte non activé");
+          }
+        });
     return provider;
   }
 

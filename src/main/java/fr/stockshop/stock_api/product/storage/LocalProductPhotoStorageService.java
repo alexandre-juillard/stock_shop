@@ -1,40 +1,30 @@
 package fr.stockshop.stock_api.product.storage;
 
+import fr.stockshop.stock_api.common.storage.ImageSanitizer;
+import fr.stockshop.stock_api.common.storage.ImageSanitizer.SanitizedImage;
 import fr.stockshop.stock_api.common.storage.ProductPhotoStorageService;
 import fr.stockshop.stock_api.exception.ProductPhotoFileTooLargeException;
 import fr.stockshop.stock_api.exception.ProductPhotoStorageException;
 import fr.stockshop.stock_api.exception.UnsupportedProductPhotoFormatException;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.unit.DataSize;
 import org.springframework.web.multipart.MultipartFile;
 
 @Service
+@RequiredArgsConstructor
 public class LocalProductPhotoStorageService implements ProductPhotoStorageService {
 
   private static final String PUBLIC_PREFIX = "/uploads/products/";
-  private static final Map<String, String> MIME_TYPES_TO_EXTENSION =
-      Map.of(
-          "image/jpeg", "jpg",
-          "image/jpg", "jpg",
-          "image/png", "png",
-          "image/webp", "webp");
-  private static final Map<String, String> CANONICAL_EXTENSIONS =
-      Map.of(
-          "jpg", "jpg",
-          "jpeg", "jpg",
-          "png", "png",
-          "webp", "webp");
+
+  private final ImageSanitizer imageSanitizer;
 
   @Value("${app.storage.product-photo-directory:uploads/products}")
   private String photosDirectory;
@@ -45,15 +35,17 @@ public class LocalProductPhotoStorageService implements ProductPhotoStorageServi
   @Override
   public String savePhoto(UUID productId, MultipartFile file) {
     validateSize(file);
-    String extension = resolveExtension(file);
     Path directory = resolveDirectory();
-    Path targetFile = directory.resolve(productId + "." + extension);
 
     try {
+      // Format vérifié d'après le contenu réel, métadonnées (dont la position GPS) supprimées.
+      SanitizedImage image =
+          imageSanitizer
+              .sanitize(file.getBytes())
+              .orElseThrow(UnsupportedProductPhotoFormatException::new);
+      Path targetFile = directory.resolve(productId + "." + image.extension());
       Files.createDirectories(directory);
-      try (InputStream inputStream = file.getInputStream()) {
-        Files.copy(inputStream, targetFile, StandardCopyOption.REPLACE_EXISTING);
-      }
+      Files.write(targetFile, image.content());
       cleanupOldFiles(productId, targetFile);
       return PUBLIC_PREFIX + targetFile.getFileName();
     } catch (IOException ex) {
@@ -83,27 +75,6 @@ public class LocalProductPhotoStorageService implements ProductPhotoStorageServi
     if (file.getSize() > maxPhotoSize.toBytes()) {
       throw new ProductPhotoFileTooLargeException();
     }
-  }
-
-  private String resolveExtension(MultipartFile file) {
-    String contentType = file.getContentType();
-    if (contentType != null
-        && MIME_TYPES_TO_EXTENSION.containsKey(contentType.toLowerCase(Locale.ROOT))) {
-      return MIME_TYPES_TO_EXTENSION.get(contentType.toLowerCase(Locale.ROOT));
-    }
-
-    String originalName = file.getOriginalFilename();
-    if (originalName != null) {
-      int dotIndex = originalName.lastIndexOf('.');
-      if (dotIndex >= 0 && dotIndex < originalName.length() - 1) {
-        String extension = originalName.substring(dotIndex + 1).toLowerCase(Locale.ROOT);
-        if (CANONICAL_EXTENSIONS.containsKey(extension)) {
-          return CANONICAL_EXTENSIONS.get(extension);
-        }
-      }
-    }
-
-    throw new UnsupportedProductPhotoFormatException();
   }
 
   private Path resolveDirectory() {

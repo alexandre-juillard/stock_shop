@@ -2,7 +2,9 @@ spring:
   application:
     name: stock-api
   profiles:
-    active: ${SPRING_PROFILES_ACTIVE:dev}
+    # Profil prod par défaut : le profil dev (logs DEBUG, Swagger, valeurs de secours) doit être
+    # choisi explicitement (SPRING_PROFILES_ACTIVE=dev dans le .env local).
+    active: ${SPRING_PROFILES_ACTIVE:prod}
 
   jpa:
     hibernate:
@@ -47,6 +49,10 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
+  # "native" : seuls les proxys de confiance (adresses privées : tunnel, reverse proxy, passerelle
+  # Docker) peuvent fixer l'IP client et le schéma via X-Forwarded-*. Avec "framework", n'importe
+  # quel client pouvait les falsifier (et contourner la limitation de débit par IP).
+  forward-headers-strategy: ${SERVER_FORWARD_HEADERS_STRATEGY:native}
 
 management:
   endpoints:
