@@ -112,8 +112,9 @@ jobs:
         id: date
         run: echo "week=$(date +'%Y-%U')" >> "$GITHUB_OUTPUT"
 
-      - name: Cache OWASP Dependency-Check NVD database
-        uses: actions/cache@v4
+      - name: Restore OWASP Dependency-Check NVD database
+        id: nvd-cache
+        uses: actions/cache/restore@v4
         with:
           path: ~/.m2/repository/org/owasp/dependency-check-data
           # La base NVD évolue quotidiennement, on invalide donc le cache chaque semaine
@@ -121,13 +122,39 @@ jobs:
           restore-keys: |
             owasp-dependency-check-nvd-
 
-      - name: OWASP Dependency Check
+      # Mise a jour de la base separee du scan : l'API NVD renvoie regulierement
+      # des erreurs transitoires (5xx, 524 Cloudflare), surtout lors d'un
+      # telechargement complet sans cache. On retente plusieurs fois avant
+      # d'abandonner.
+      - name: Update NVD database
+        id: nvd-update
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        run: |
+          for attempt in 1 2 3; do
+            if mvn -B org.owasp:dependency-check-maven:update-only -Powasp-check -Dnvd.api.key="${NVD_API_KEY}"; then
+              exit 0
+            fi
+            echo "::warning::Mise a jour NVD echouee (tentative ${attempt}/3)"
+            if [ "${attempt}" -lt 3 ]; then sleep 120; fi
+          done
+          exit 1
+
+      # Sauvegarde du cache des que la base est a jour, meme si le scan qui
+      # suit echoue (CVE detectee) : evite de retelecharger toute la base NVD
+      # au prochain run.
+      - name: Save OWASP Dependency-Check NVD database
+        if: steps.nvd-update.outcome == 'success' && steps.nvd-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.m2/repository/org/owasp/dependency-check-data
+          key: owasp-dependency-check-nvd-${{ steps.date.outputs.week }}
+
+      - name: OWASP Dependency Check
         run: >
-          mvn org.owasp:dependency-check-maven:check
+          mvn -B org.owasp:dependency-check-maven:check
           -Powasp-check
-          -Dnvd.api.key="${NVD_API_KEY}"
+          -DautoUpdate=false
 
       - name: Upload Dependency-Check report
         if: always()
