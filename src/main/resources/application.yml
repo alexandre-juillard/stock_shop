@@ -115,6 +115,10 @@ app:
 springdoc:
   api-docs:
     enabled: true
+  swagger-ui:
+    # Version du webjar swagger-ui forcée dans le pom.xml (propriété swagger-ui.version) :
+    # springdoc doit la connaître pour servir les bons fichiers statiques.
+    version: '@swagger-ui.version@'
 
 logging:
   level:
