@@ -29,6 +29,8 @@ public class EmailService {
 
   private static final Logger log = LoggerFactory.getLogger(EmailService.class);
 
+  private static final String FIRST_NAME_VARIABLE = "firstName";
+
   private final JavaMailSender mailSender;
   private final TemplateEngine templateEngine;
   private final MessageSource messageSource;
@@ -69,7 +71,7 @@ public class EmailService {
   public void sendAccountConfirmationEmail(User user, String rawToken) {
     Locale locale = resolveLocale(user);
     Context context = new Context(locale);
-    context.setVariable("firstName", user.getFirstName());
+    context.setVariable(FIRST_NAME_VARIABLE, user.getFirstName());
     context.setVariable(
         "confirmationLink", publicBaseUrl + confirmationPath + "?token=" + rawToken);
     context.setVariable("expirationHours", tokenExpiration.toHours());
@@ -83,7 +85,7 @@ public class EmailService {
   public void sendPasswordResetEmail(User user, String rawToken) {
     Locale locale = resolveLocale(user);
     Context context = new Context(locale);
-    context.setVariable("firstName", user.getFirstName());
+    context.setVariable(FIRST_NAME_VARIABLE, user.getFirstName());
     context.setVariable("resetLink", publicBaseUrl + resetPasswordPath + "?token=" + rawToken);
     context.setVariable("expirationHours", resetTokenExpiration.toHours());
 
@@ -99,7 +101,7 @@ public class EmailService {
   public void sendAccountDeletedEmail(User user) {
     Locale locale = resolveLocale(user);
     Context context = new Context(locale);
-    context.setVariable("firstName", user.getFirstName());
+    context.setVariable(FIRST_NAME_VARIABLE, user.getFirstName());
 
     String subject = messageSource.getMessage("email.accountDeleted.subject", null, locale);
     send(user.getEmail(), subject, "email/account-deleted", context);
@@ -114,7 +116,7 @@ public class EmailService {
   public void sendAccountAlreadyExistsEmail(User user) {
     Locale locale = resolveLocale(user);
     Context context = new Context(locale);
-    context.setVariable("firstName", user.getFirstName());
+    context.setVariable(FIRST_NAME_VARIABLE, user.getFirstName());
 
     String subject = messageSource.getMessage("email.accountAlreadyExists.subject", null, locale);
     send(user.getEmail(), subject, "email/account-already-exists", context);
@@ -128,7 +130,7 @@ public class EmailService {
   public void sendEmailChangedEmail(User user, String previousEmail, String newEmail) {
     Locale locale = resolveLocale(user);
     Context context = new Context(locale);
-    context.setVariable("firstName", user.getFirstName());
+    context.setVariable(FIRST_NAME_VARIABLE, user.getFirstName());
     context.setVariable("newEmail", newEmail);
 
     String subject = messageSource.getMessage("email.emailChanged.subject", null, locale);

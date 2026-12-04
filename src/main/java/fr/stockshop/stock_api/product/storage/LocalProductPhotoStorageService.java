@@ -3,6 +3,7 @@ package fr.stockshop.stock_api.product.storage;
 import fr.stockshop.stock_api.common.storage.ImageSanitizer;
 import fr.stockshop.stock_api.common.storage.ImageSanitizer.SanitizedImage;
 import fr.stockshop.stock_api.common.storage.ProductPhotoStorageService;
+import fr.stockshop.stock_api.common.storage.StoragePaths;
 import fr.stockshop.stock_api.exception.ProductPhotoFileTooLargeException;
 import fr.stockshop.stock_api.exception.ProductPhotoStorageException;
 import fr.stockshop.stock_api.exception.UnsupportedProductPhotoFormatException;
@@ -43,7 +44,7 @@ public class LocalProductPhotoStorageService implements ProductPhotoStorageServi
           imageSanitizer
               .sanitize(file.getBytes())
               .orElseThrow(UnsupportedProductPhotoFormatException::new);
-      Path targetFile = directory.resolve(productId + "." + image.extension());
+      Path targetFile = StoragePaths.resolveInside(directory, productId + "." + image.extension());
       Files.createDirectories(directory);
       Files.write(targetFile, image.content());
       cleanupOldFiles(productId, targetFile);
@@ -65,7 +66,7 @@ public class LocalProductPhotoStorageService implements ProductPhotoStorageServi
     }
 
     try {
-      Files.deleteIfExists(resolveDirectory().resolve(fileName));
+      Files.deleteIfExists(StoragePaths.resolveInside(resolveDirectory(), fileName));
     } catch (IOException ex) {
       throw new ProductPhotoStorageException(ex);
     }

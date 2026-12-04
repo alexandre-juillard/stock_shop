@@ -5,15 +5,25 @@
     <title th:text="#{email.accountAlreadyExists.subject}">Vous avez déjà un compte PantryFlow</title>
   </head>
   <body style="font-family: Arial, sans-serif; background-color: #f4f4f7; margin: 0; padding: 0">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding: 24px 0">
+    <table
+      role="presentation"
+      style="width: 100%; border-collapse: collapse; border-spacing: 0; padding: 24px 0"
+    >
       <tr>
-        <td align="center">
+        <td style="padding: 0; text-align: center">
           <table
             role="presentation"
-            width="480"
-            cellpadding="0"
-            cellspacing="0"
-            style="background-color: #ffffff; border-radius: 8px; padding: 32px"
+            style="
+              width: 480px;
+              max-width: 100%;
+              margin: 0 auto;
+              border-collapse: separate;
+              border-spacing: 0;
+              text-align: left;
+              background-color: #ffffff;
+              border-radius: 8px;
+              padding: 32px;
+            "
           >
             <tr>
               <td>

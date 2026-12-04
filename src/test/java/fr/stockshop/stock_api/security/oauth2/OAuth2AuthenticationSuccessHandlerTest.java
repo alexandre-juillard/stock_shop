@@ -3,7 +3,6 @@ package fr.stockshop.stock_api.security.oauth2;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -89,7 +88,7 @@ class OAuth2AuthenticationSuccessHandlerTest {
     handler.onAuthenticationSuccess(
         callbackRequest(CODE_CHALLENGE), response, googleAuthentication(true));
 
-    verify(exchangeCodeService).create(eq(outcome), eq(CODE_CHALLENGE));
+    verify(exchangeCodeService).create(outcome, CODE_CHALLENGE);
     assertThat(response.getRedirectedUrl()).isEqualTo("stockshop://oauth2/callback?code=code-123");
   }
 

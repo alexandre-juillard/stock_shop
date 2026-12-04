@@ -59,9 +59,9 @@ public class ImageSanitizer {
 
     @Override
     public boolean equals(Object other) {
-      return other instanceof SanitizedImage that
-          && extension.equals(that.extension)
-          && Arrays.equals(content, that.content);
+      return other instanceof SanitizedImage(byte[] otherContent, String otherExtension)
+          && extension.equals(otherExtension)
+          && Arrays.equals(content, otherContent);
     }
 
     @Override
@@ -126,7 +126,7 @@ public class ImageSanitizer {
         return Optional.empty();
       }
       image = decoded.get();
-    } catch (IIOException | IllegalArgumentException e) {
+    } catch (IIOException | IllegalArgumentException _) {
       // Fichier corrompu, ou variante non prise en charge (JPEG CMYK...) : refusé.
       return Optional.empty();
     }
@@ -187,15 +187,18 @@ public class ImageSanitizer {
     int width = source.getWidth();
     int height = source.getHeight();
     boolean swapsDimensions = orientation >= 5 && orientation <= 8;
+    // Translations en double : les dimensions d'une image tiennent sans perte dans un double.
+    double w = width;
+    double h = height;
     AffineTransform transform =
         switch (orientation) {
-          case 2 -> new AffineTransform(-1, 0, 0, 1, width, 0);
-          case 3 -> new AffineTransform(-1, 0, 0, -1, width, height);
-          case 4 -> new AffineTransform(1, 0, 0, -1, 0, height);
-          case 5 -> new AffineTransform(0, 1, 1, 0, 0, 0);
-          case 6 -> new AffineTransform(0, 1, -1, 0, height, 0);
-          case 7 -> new AffineTransform(0, -1, -1, 0, height, width);
-          case 8 -> new AffineTransform(0, -1, 1, 0, 0, width);
+          case 2 -> new AffineTransform(-1.0, 0.0, 0.0, 1.0, w, 0.0);
+          case 3 -> new AffineTransform(-1.0, 0.0, 0.0, -1.0, w, h);
+          case 4 -> new AffineTransform(1.0, 0.0, 0.0, -1.0, 0.0, h);
+          case 5 -> new AffineTransform(0.0, 1.0, 1.0, 0.0, 0.0, 0.0);
+          case 6 -> new AffineTransform(0.0, 1.0, -1.0, 0.0, h, 0.0);
+          case 7 -> new AffineTransform(0.0, -1.0, -1.0, 0.0, h, w);
+          case 8 -> new AffineTransform(0.0, -1.0, 1.0, 0.0, 0.0, w);
           default -> new AffineTransform();
         };
 
@@ -220,25 +223,33 @@ public class ImageSanitizer {
   static int readJpegOrientation(byte[] jpeg) {
     try {
       int offset = 2;
-      while (offset + 4 <= jpeg.length && (jpeg[offset] & 0xFF) == 0xFF) {
+      while (offset > 0 && offset + 4 <= jpeg.length && (jpeg[offset] & 0xFF) == 0xFF) {
         int marker = jpeg[offset + 1] & 0xFF;
-        if (marker == 0xDA || marker == 0xD9) {
-          break; // Début des données d'image : plus de métadonnées au-delà.
-        }
         int segmentLength = ((jpeg[offset + 2] & 0xFF) << 8) | (jpeg[offset + 3] & 0xFF);
         int dataStart = offset + 4;
-        if (segmentLength < 2 || dataStart + segmentLength - 2 > jpeg.length) {
-          break;
+        int dataEnd = dataStart + segmentLength - 2;
+        if (marker == 0xE1
+            && segmentLength >= 8
+            && dataEnd <= jpeg.length
+            && ascii(jpeg, dataStart, 6).equals("Exif\0\0")) {
+          return readTiffOrientation(jpeg, dataStart + 6, dataEnd);
         }
-        if (marker == 0xE1 && segmentLength >= 8 && ascii(jpeg, dataStart, 6).equals("Exif\0\0")) {
-          return readTiffOrientation(jpeg, dataStart + 6, dataStart + segmentLength - 2);
-        }
-        offset = dataStart + segmentLength - 2;
+        offset = nextJpegSegment(jpeg, marker, segmentLength, dataEnd);
       }
-    } catch (IndexOutOfBoundsException e) {
+    } catch (IndexOutOfBoundsException _) {
       return 1;
     }
     return 1;
+  }
+
+  /**
+   * @return la position du segment suivant, ou -1 s'il n'y a plus de métadonnées à lire (début des
+   *     données d'image, fin de fichier) ou si la longueur du segment est incohérente
+   */
+  private static int nextJpegSegment(byte[] jpeg, int marker, int segmentLength, int dataEnd) {
+    boolean imageDataStarts = marker == 0xDA || marker == 0xD9;
+    boolean invalidLength = segmentLength < 2 || dataEnd > jpeg.length;
+    return imageDataStarts || invalidLength ? -1 : dataEnd;
   }
 
   private static int readTiffOrientation(byte[] data, int tiffStart, int end) {
@@ -302,14 +313,9 @@ public class ImageSanitizer {
       }
       int chunkEnd = offset + 8 + (int) paddedSize;
 
-      if (!fourCc.equals("EXIF") && !fourCc.equals("XMP ")) {
-        byte[] chunk = Arrays.copyOfRange(webp, offset, chunkEnd);
-        if (fourCc.equals("VP8X") && chunkSize >= 1) {
-          chunk[8] &=
-              (byte) ~0x0C; // Indicateurs « EXIF présent » (0x08) et « XMP présent » (0x04).
-        }
-        chunks.writeBytes(chunk);
-        hasImageData |= fourCc.equals("VP8 ") || fourCc.equals("VP8L") || fourCc.equals("ANMF");
+      if (!isWebpMetadataChunk(fourCc)) {
+        chunks.writeBytes(copyWebpChunk(webp, offset, chunkEnd, fourCc));
+        hasImageData |= isWebpImageChunk(fourCc);
       }
       offset = chunkEnd;
     }
@@ -324,5 +330,22 @@ public class ImageSanitizer {
     output.put("WEBP".getBytes(StandardCharsets.US_ASCII));
     output.put(body);
     return Optional.of(output.array());
+  }
+
+  private static boolean isWebpMetadataChunk(String fourCc) {
+    return fourCc.equals("EXIF") || fourCc.equals("XMP ");
+  }
+
+  private static boolean isWebpImageChunk(String fourCc) {
+    return fourCc.equals("VP8 ") || fourCc.equals("VP8L") || fourCc.equals("ANMF");
+  }
+
+  /** Copie d'un bloc ; pour VP8X, les indicateurs de métadonnées supprimées sont retirés. */
+  private static byte[] copyWebpChunk(byte[] webp, int offset, int chunkEnd, String fourCc) {
+    byte[] chunk = Arrays.copyOfRange(webp, offset, chunkEnd);
+    if (fourCc.equals("VP8X") && chunk.length > 8) {
+      chunk[8] &= (byte) ~0x0C; // Indicateurs « EXIF présent » (0x08) et « XMP présent » (0x04).
+    }
+    return chunk;
   }
 }
