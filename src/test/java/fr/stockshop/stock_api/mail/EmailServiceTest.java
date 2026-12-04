@@ -102,4 +102,32 @@ class EmailServiceTest {
     assertThat(body).contains("Bob");
     assertThat(body).contains("token=" + rawToken);
   }
+
+  @Test
+  void sendAccountDeletedEmailShouldDeliverTranslatedConfirmation() throws Exception {
+    User user =
+        User.builder()
+            .email("deleted-" + UUID.randomUUID() + "@test.fr")
+            .firstName("Chloé")
+            .lastName("Bernard")
+            .preferredLocale("en")
+            .role(Role.USER)
+            .build();
+
+    emailService.sendAccountDeletedEmail(user);
+
+    if (!greenMail.waitForIncomingEmail(EMAIL_DELIVERY_TIMEOUT_MS, 1)) {
+      // Voir sendAccountConfirmationEmailShouldDeliverHtmlEmailWithTokenLink.
+      emailService.sendAccountDeletedEmail(user);
+      assertThat(greenMail.waitForIncomingEmail(EMAIL_DELIVERY_TIMEOUT_MS, 1)).isTrue();
+    }
+    MimeMessage received = greenMail.getReceivedMessages()[0];
+
+    assertThat(received.getSubject()).isEqualTo("Your PantryFlow account has been deleted");
+    assertThat(received.getAllRecipients()[0].toString()).isEqualTo(user.getEmail());
+
+    String body = (String) received.getContent();
+    assertThat(body).contains("Chloé");
+    assertThat(body).contains("This deletion is permanent.");
+  }
 }

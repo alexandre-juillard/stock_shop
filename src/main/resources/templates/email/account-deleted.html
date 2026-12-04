@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${#locale.language}">
+  <head>
+    <meta charset="UTF-8" />
+    <title th:text="#{email.accountDeleted.subject}">Votre compte a été supprimé</title>
+  </head>
+  <body style="font-family: Arial, sans-serif; background-color: #f4f4f7; margin: 0; padding: 0">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding: 24px 0">
+      <tr>
+        <td align="center">
+          <table
+            role="presentation"
+            width="480"
+            cellpadding="0"
+            cellspacing="0"
+            style="background-color: #ffffff; border-radius: 8px; padding: 32px"
+          >
+            <tr>
+              <td>
+                <h1
+                  style="color: #1f2937; font-size: 20px; margin-top: 0"
+                  th:text="#{email.accountDeleted.title(${firstName})}"
+                >
+                  Au revoir Prénom,
+                </h1>
+                <p
+                  style="color: #4b5563; font-size: 14px; line-height: 1.5"
+                  th:text="#{email.accountDeleted.body}"
+                >
+                  Nous vous confirmons que votre compte PantryFlow a bien été supprimé, ainsi que
+                  toutes les données associées.
+                </p>
+                <p
+                  style="color: #6b7280; font-size: 12px"
+                  th:text="#{email.accountDeleted.footer}"
+                >
+                  Cette suppression est définitive.
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
