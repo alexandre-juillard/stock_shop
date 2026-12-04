@@ -3,6 +3,7 @@ package fr.stockshop.stock_api.user.service;
 import fr.stockshop.stock_api.common.storage.AvatarStorageService;
 import fr.stockshop.stock_api.exception.EmailAlreadyExistsException;
 import fr.stockshop.stock_api.exception.UnsupportedLocaleException;
+import fr.stockshop.stock_api.mail.EmailService;
 import fr.stockshop.stock_api.user.dto.AvatarResponse;
 import fr.stockshop.stock_api.user.dto.UpdateLocaleRequest;
 import fr.stockshop.stock_api.user.dto.UpdateProfileRequest;
@@ -16,6 +17,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 /** Gère les préférences et le profil du compte connecté. */
@@ -26,6 +29,7 @@ public class UserService {
   private final UserRepository userRepository;
   private final UserMapper userMapper;
   private final AvatarStorageService avatarStorageService;
+  private final EmailService emailService;
 
   @Value("#{'${app.i18n.supported-locales:fr,en}'.split(',')}")
   private List<String> supportedLocales;
@@ -83,6 +87,15 @@ public class UserService {
       avatarStorageService.deleteAvatar(currentUser.getAvatarUrl());
     }
     userRepository.delete(currentUser);
+
+    // L'email ne part qu'une fois la suppression validée en base, jamais en cas de rollback.
+    TransactionSynchronizationManager.registerSynchronization(
+        new TransactionSynchronization() {
+          @Override
+          public void afterCommit() {
+            emailService.sendAccountDeletedEmail(currentUser);
+          }
+        });
   }
 
   @Transactional

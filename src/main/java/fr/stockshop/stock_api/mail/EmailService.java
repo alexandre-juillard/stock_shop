@@ -21,7 +21,8 @@ import org.thymeleaf.context.Context;
 
 /**
  * Envoie les emails transactionnels de l'application (confirmation de compte, réinitialisation de
- * mot de passe) au format HTML, via SMTP, traduits selon la langue préférée du destinataire.
+ * mot de passe, confirmation de suppression de compte) au format HTML, via SMTP, traduits selon la
+ * langue préférée du destinataire.
  */
 @Service
 public class EmailService {
@@ -88,6 +89,20 @@ public class EmailService {
 
     String subject = messageSource.getMessage("email.resetPassword.subject", null, locale);
     send(user.getEmail(), subject, "email/reset-password", context);
+  }
+
+  /**
+   * Confirme au titulaire que son compte et toutes ses données ont été supprimés. Appelé après la
+   * suppression : l'entité n'existe plus en base, seules ses valeurs en mémoire sont utilisées.
+   */
+  @Async
+  public void sendAccountDeletedEmail(User user) {
+    Locale locale = resolveLocale(user);
+    Context context = new Context(locale);
+    context.setVariable("firstName", user.getFirstName());
+
+    String subject = messageSource.getMessage("email.accountDeleted.subject", null, locale);
+    send(user.getEmail(), subject, "email/account-deleted", context);
   }
 
   /**

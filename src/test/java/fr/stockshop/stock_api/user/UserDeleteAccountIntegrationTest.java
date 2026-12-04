@@ -1,6 +1,8 @@
 package fr.stockshop.stock_api.user;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -45,6 +47,39 @@ class UserDeleteAccountIntegrationTest {
         .andExpect(status().isNoContent());
 
     assertThat(userRepository.findByEmail(email)).isEmpty();
+  }
+
+  @Test
+  void deletingAccountSendsConfirmationEmailToAccountAddress() throws Exception {
+    String email = "delete-mail-" + UUID.randomUUID() + "@test.fr";
+    String accessToken = registerActivateAndLogin(email);
+
+    mockMvc
+        .perform(delete("/api/users/me").header("Authorization", "Bearer " + accessToken))
+        .andExpect(status().isNoContent());
+
+    verify(emailService)
+        .sendAccountDeletedEmail(
+            argThat(user -> email.equals(user.getEmail()) && "Alice".equals(user.getFirstName())));
+  }
+
+  @Test
+  void deletedAccountCanNoLongerLogIn() throws Exception {
+    String email = "delete-login-" + UUID.randomUUID() + "@test.fr";
+    String accessToken = registerActivateAndLogin(email);
+
+    mockMvc
+        .perform(delete("/api/users/me").header("Authorization", "Bearer " + accessToken))
+        .andExpect(status().isNoContent());
+
+    mockMvc
+        .perform(
+            post("/api/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    objectMapper.writeValueAsString(
+                        Map.of("email", email, "password", "Password123!"))))
+        .andExpect(status().isUnauthorized());
   }
 
   @Test
