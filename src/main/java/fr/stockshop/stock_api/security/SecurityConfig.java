@@ -5,6 +5,7 @@ import fr.stockshop.stock_api.security.oauth2.CookieOAuth2AuthorizationRequestRe
 import fr.stockshop.stock_api.security.oauth2.GoogleOnlyAuthorizationRequestResolver;
 import fr.stockshop.stock_api.security.oauth2.OAuth2AuthenticationFailureHandler;
 import fr.stockshop.stock_api.security.oauth2.OAuth2AuthenticationSuccessHandler;
+import fr.stockshop.stock_api.security.ratelimit.RateLimitFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -49,6 +50,7 @@ public class SecurityConfig {
   };
 
   private final JwtAuthenticationFilter jwtAuthenticationFilter;
+  private final RateLimitFilter rateLimitFilter;
   private final RequestLocaleFilter requestLocaleFilter;
   private final JwtAuthenticationEntryPoint authenticationEntryPoint;
   private final JwtAccessDeniedHandler accessDeniedHandler;
@@ -92,6 +94,7 @@ public class SecurityConfig {
                     .redirectionEndpoint(endpoint -> endpoint.baseUri("/api/auth/oauth2/callback"))
                     .successHandler(oAuth2AuthenticationSuccessHandler)
                     .failureHandler(oAuth2AuthenticationFailureHandler))
+        .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
         .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
         .addFilterAfter(requestLocaleFilter, JwtAuthenticationFilter.class);
 

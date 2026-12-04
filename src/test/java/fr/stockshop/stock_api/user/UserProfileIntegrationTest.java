@@ -1,6 +1,10 @@
 package fr.stockshop.stock_api.user;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -50,6 +54,7 @@ class UserProfileIntegrationTest {
         .andExpect(jsonPath("$.lastName").value("Dupont"))
         .andExpect(jsonPath("$.theme").value("light"))
         .andExpect(jsonPath("$.expirationAlertDays").value(3))
+        .andExpect(jsonPath("$.hasPassword").value(true))
         .andExpect(jsonPath("$.id").exists());
   }
 
@@ -90,7 +95,13 @@ class UserProfileIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     objectMapper.writeValueAsString(
-                        Map.of("email", otherEmail, "firstName", "ShouldNotBeApplied"))))
+                        Map.of(
+                            "email",
+                            otherEmail,
+                            "firstName",
+                            "ShouldNotBeApplied",
+                            "currentPassword",
+                            "Password123!"))))
         .andExpect(status().isConflict());
 
     User user = userRepository.findByEmail(email).orElseThrow();
@@ -112,6 +123,69 @@ class UserProfileIntegrationTest {
         .andExpect(jsonPath("$.email").value(email))
         .andExpect(jsonPath("$.firstName").value("Alice"))
         .andExpect(jsonPath("$.lastName").value("Dupont"));
+  }
+
+  @Test
+  void changingEmailWithoutCurrentPasswordIsRejected() throws Exception {
+    String email = "profile-nopwd-" + UUID.randomUUID() + "@test.fr";
+    String accessToken = registerActivateAndLogin(email);
+
+    putProfile(accessToken, Map.of("email", "pirate-" + UUID.randomUUID() + "@test.fr"))
+        .andExpect(status().isBadRequest());
+
+    assertThat(userRepository.findByEmail(email)).isPresent();
+    verify(emailService, never()).sendEmailChangedEmail(any(), any(), any());
+  }
+
+  @Test
+  void changingEmailWithWrongCurrentPasswordIsRejected() throws Exception {
+    String email = "profile-badpwd-" + UUID.randomUUID() + "@test.fr";
+    String accessToken = registerActivateAndLogin(email);
+
+    putProfile(
+            accessToken,
+            Map.of(
+                "email",
+                "pirate-" + UUID.randomUUID() + "@test.fr",
+                "currentPassword",
+                "MauvaisMotDePasse"))
+        .andExpect(status().isBadRequest());
+
+    assertThat(userRepository.findByEmail(email)).isPresent();
+  }
+
+  @Test
+  void changingEmailWithCurrentPasswordNormalizesItAndAlertsPreviousAddress() throws Exception {
+    String email = "profile-change-" + UUID.randomUUID() + "@test.fr";
+    String accessToken = registerActivateAndLogin(email);
+    String newEmail = "nouvelle-" + UUID.randomUUID() + "@test.fr";
+
+    putProfile(
+            accessToken,
+            Map.of("email", "  " + newEmail.toUpperCase() + " ", "currentPassword", "Password123!"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.email").value(newEmail));
+
+    assertThat(userRepository.findByEmail(newEmail)).isPresent();
+    verify(emailService).sendEmailChangedEmail(any(User.class), eq(email), eq(newEmail));
+  }
+
+  @Test
+  void tooLongFirstNameIsRejected() throws Exception {
+    String email = "profile-long-" + UUID.randomUUID() + "@test.fr";
+    String accessToken = registerActivateAndLogin(email);
+
+    putProfile(accessToken, Map.of("firstName", "a".repeat(101)))
+        .andExpect(status().isBadRequest());
+  }
+
+  private org.springframework.test.web.servlet.ResultActions putProfile(
+      String accessToken, Map<String, String> body) throws Exception {
+    return mockMvc.perform(
+        put("/api/users/me")
+            .header("Authorization", "Bearer " + accessToken)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(objectMapper.writeValueAsString(body)));
   }
 
   private String registerActivateAndLogin(String email) throws Exception {

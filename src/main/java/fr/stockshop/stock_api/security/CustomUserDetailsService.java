@@ -1,5 +1,6 @@
 package fr.stockshop.stock_api.security;
 
+import fr.stockshop.stock_api.common.util.EmailNormalizer;
 import fr.stockshop.stock_api.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -16,7 +17,7 @@ public class CustomUserDetailsService implements UserDetailsService {
   @Override
   public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
     return userRepository
-        .findByEmail(email)
+        .findByEmail(EmailNormalizer.normalize(email))
         .orElseThrow(() -> new UsernameNotFoundException("Utilisateur introuvable : " + email));
   }
 }

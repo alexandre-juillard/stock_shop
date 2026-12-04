@@ -26,6 +26,7 @@ public class UserMapper {
         user.getLastName(),
         user.getAvatarUrl(),
         user.getTheme(),
-        user.getExpirationAlertDays());
+        user.getExpirationAlertDays(),
+        user.getPasswordHash() != null);
   }
 }

@@ -27,6 +27,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccessHandler {
 
   private static final String PROVIDER_GOOGLE = "google";
+  static final String EMAIL_NOT_VERIFIED_ERROR = "email_not_verified";
 
   private final AuthenticationService authenticationService;
   private final OAuth2ExchangeCodeService exchangeCodeService;
@@ -41,6 +42,17 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
     Object principal = ((OAuth2AuthenticationToken) authentication).getPrincipal();
     if (!(principal instanceof OidcUser oidcUser)) {
       throw new IllegalStateException("Principal OAuth2 inattendu : " + principal);
+    }
+
+    if (!Boolean.TRUE.equals(oidcUser.getEmailVerified())) {
+      // Google ne garantit pas que ce compte possède l'adresse annoncée : elle ne peut donc servir
+      // ni à créer un compte, ni surtout à le relier à un compte local existant de même email.
+      response.sendRedirect(
+          UriComponentsBuilder.fromUriString(mobileRedirectUri)
+              .queryParam("error", EMAIL_NOT_VERIFIED_ERROR)
+              .build()
+              .toUriString());
+      return;
     }
 
     OAuth2LoginOutcome outcome =
