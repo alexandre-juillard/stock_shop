@@ -141,6 +141,28 @@ class RegistrationIntegrationTest {
         .andExpect(jsonPath("$.fieldErrors.lastName").exists());
   }
 
+  @Test
+  void emailIsStoredLowercaseAndSameAddressWithOtherCaseIsRejected() throws Exception {
+    String email = "casse-" + UUID.randomUUID() + "@test.fr";
+
+    mockMvc
+        .perform(
+            post("/api/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    registerPayload("  " + email.toUpperCase() + " ", "Password123!", "A", "B")))
+        .andExpect(status().isCreated());
+
+    assertThat(userRepository.findByEmail(email)).isPresent();
+
+    mockMvc
+        .perform(
+            post("/api/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(registerPayload(email, "Password123!", "A", "B")))
+        .andExpect(status().isConflict());
+  }
+
   private String registerPayload(String email, String password, String firstName, String lastName)
       throws Exception {
     return objectMapper.writeValueAsString(

@@ -106,6 +106,21 @@ public class EmailService {
   }
 
   /**
+   * Prévient l'ancienne adresse qu'elle n'est plus celle du compte. Si le changement ne vient pas
+   * du titulaire, il le sait immédiatement.
+   */
+  @Async
+  public void sendEmailChangedEmail(User user, String previousEmail, String newEmail) {
+    Locale locale = resolveLocale(user);
+    Context context = new Context(locale);
+    context.setVariable("firstName", user.getFirstName());
+    context.setVariable("newEmail", newEmail);
+
+    String subject = messageSource.getMessage("email.emailChanged.subject", null, locale);
+    send(previousEmail, subject, "email/email-changed", context);
+  }
+
+  /**
    * Langue du destinataire, telle qu'enregistrée sur son compte (voir {@code
    * User.preferredLocale}).
    */

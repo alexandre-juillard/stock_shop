@@ -56,6 +56,11 @@ app:
   mail:
     from: ${MAIL_FROM:no-reply@stockshop.fr}
   public-base-url: http://localhost:8080
+  # Les tests enchaînent de nombreuses connexions depuis la même IP : limiteur désactivé, sauf
+  # dans RateLimitIntegrationTest qui le réactive explicitement.
+  security:
+    rate-limit:
+      enabled: false
 
 logging:
   level:

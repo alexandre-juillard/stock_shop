@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${#locale.language}">
+  <head>
+    <meta charset="UTF-8" />
+    <title th:text="#{email.emailChanged.subject}">Votre adresse email a changé</title>
+  </head>
+  <body style="font-family: Arial, sans-serif; background-color: #f4f4f7; margin: 0; padding: 0">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding: 24px 0">
+      <tr>
+        <td align="center">
+          <table
+            role="presentation"
+            width="480"
+            cellpadding="0"
+            cellspacing="0"
+            style="background-color: #ffffff; border-radius: 8px; padding: 32px"
+          >
+            <tr>
+              <td>
+                <h1
+                  style="color: #1f2937; font-size: 20px; margin-top: 0"
+                  th:text="#{email.emailChanged.title(${firstName})}"
+                >
+                  Bonjour Prénom,
+                </h1>
+                <p
+                  style="color: #4b5563; font-size: 14px; line-height: 1.5"
+                  th:text="#{email.emailChanged.body(${newEmail})}"
+                >
+                  L'adresse email de votre compte PantryFlow vient d'être modifiée.
+                </p>
+                <p
+                  style="color: #6b7280; font-size: 12px"
+                  th:text="#{email.emailChanged.footer}"
+                >
+                  Si vous n'êtes pas à l'origine de ce changement, réinitialisez votre mot de passe.
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

@@ -270,11 +270,50 @@ class OAuth2LoginIntegrationTest {
 
     User reloaded = userRepository.findById(existingUser.getId()).orElseThrow();
     assertThat(reloaded.isActive()).isTrue();
+    // Le mot de passe choisi lors de l'inscription jamais confirmée est effacé : il a pu être
+    // défini par un tiers ne possédant pas l'adresse (pré-détournement de compte).
+    assertThat(reloaded.getPasswordHash()).isNull();
+    assertThat(reloaded.getEmailConfirmedAt()).isNotNull();
 
     assertThat(
             oauthAccountRepository.findAll().stream()
                 .anyMatch(a -> a.getUser().getId().equals(existingUser.getId())))
         .isTrue();
+  }
+
+  @Test
+  void passwordSetBeforeGoogleActivationNoLongerAllowsLogin() throws Exception {
+    String email = "google-prehijack-" + UUID.randomUUID() + "@test.fr";
+    saveLocalUser(email, false);
+
+    authenticationService.loginWithOAuth2(
+        "google", UUID.randomUUID().toString(), email, "Alice", "Dupont", null, "junit");
+
+    mockMvc
+        .perform(
+            post("/api/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"" + email + "\",\"password\":\"Password123!\"}"))
+        .andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void googleEmailIsMatchedCaseInsensitivelyWithLocalAccount() {
+    String email = "google-case-" + UUID.randomUUID() + "@test.fr";
+    saveLocalUser(email, true);
+
+    OAuth2LoginOutcome outcome =
+        authenticationService.loginWithOAuth2(
+            "google",
+            UUID.randomUUID().toString(),
+            email.toUpperCase(),
+            "Alice",
+            "Dupont",
+            null,
+            "junit");
+
+    // Même boîte mail que le compte local actif : liaison demandée, pas de second compte.
+    assertThat(outcome.requiresLink()).isTrue();
   }
 
   @Test

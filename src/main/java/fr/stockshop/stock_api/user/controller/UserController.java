@@ -1,6 +1,7 @@
 package fr.stockshop.stock_api.user.controller;
 
 import fr.stockshop.stock_api.user.dto.AvatarResponse;
+import fr.stockshop.stock_api.user.dto.DeleteAccountRequest;
 import fr.stockshop.stock_api.user.dto.UpdateLocaleRequest;
 import fr.stockshop.stock_api.user.dto.UpdateProfileRequest;
 import fr.stockshop.stock_api.user.dto.UpdateSettingsRequest;
@@ -81,8 +82,10 @@ public class UserController {
 
   @DeleteMapping
   @Operation(summary = "Supprimer définitivement le compte connecté et toutes ses données")
-  public ResponseEntity<Void> deleteAccount(@AuthenticationPrincipal User currentUser) {
-    userService.deleteAccount(currentUser);
+  public ResponseEntity<Void> deleteAccount(
+      @AuthenticationPrincipal User currentUser,
+      @RequestBody(required = false) DeleteAccountRequest request) {
+    userService.deleteAccount(currentUser, request == null ? null : request.currentPassword());
     return ResponseEntity.noContent().build();
   }
 }

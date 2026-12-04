@@ -1,6 +1,7 @@
 package fr.stockshop.stock_api.user.service;
 
 import fr.stockshop.stock_api.category.service.CategoryService;
+import fr.stockshop.stock_api.common.util.EmailNormalizer;
 import fr.stockshop.stock_api.exception.AccountAlreadyActiveException;
 import fr.stockshop.stock_api.exception.EmailAlreadyExistsException;
 import fr.stockshop.stock_api.exception.InvalidLinkContextException;
@@ -9,11 +10,13 @@ import fr.stockshop.stock_api.exception.ResetTokenExpiredException;
 import fr.stockshop.stock_api.exception.ResetTokenNotFoundException;
 import fr.stockshop.stock_api.exception.TokenExpiredException;
 import fr.stockshop.stock_api.exception.TokenNotFoundException;
+import fr.stockshop.stock_api.exception.TooManyRequestsException;
 import fr.stockshop.stock_api.exception.UserNotFoundException;
 import fr.stockshop.stock_api.mail.EmailService;
 import fr.stockshop.stock_api.security.TokenService;
 import fr.stockshop.stock_api.security.jwt.JwtService;
 import fr.stockshop.stock_api.security.oauth2.OAuth2ExchangeCodeService;
+import fr.stockshop.stock_api.security.ratelimit.RateLimiter;
 import fr.stockshop.stock_api.user.dto.AuthResponse;
 import fr.stockshop.stock_api.user.dto.ConfirmEmailRequest;
 import fr.stockshop.stock_api.user.dto.ForgotPasswordRequest;
@@ -80,6 +83,13 @@ public class AuthenticationService {
   private final UserMapper userMapper;
   private final OAuth2ExchangeCodeService oAuth2ExchangeCodeService;
   private final CategoryService categoryService;
+  private final RateLimiter rateLimiter;
+
+  // Limites par adresse email, indépendantes de l'IP du client (voir aussi RateLimitFilter).
+  private static final int LOGIN_ATTEMPTS_PER_EMAIL = 10;
+  private static final Duration LOGIN_WINDOW = Duration.ofMinutes(15);
+  private static final int EMAILS_SENT_PER_ADDRESS = 3;
+  private static final Duration EMAIL_SENDING_WINDOW = Duration.ofHours(1);
 
   @Value("${security.jwt.refresh-token-expiration}")
   private long rememberMeSessionExpiration;
@@ -146,6 +156,13 @@ public class AuthenticationService {
 
   @Transactional
   public void resendConfirmation(ResendConfirmationRequest request) {
+    if (!rateLimiter
+        .tryAcquire(
+            "resend-confirmation:" + request.email(), EMAILS_SENT_PER_ADDRESS, EMAIL_SENDING_WINDOW)
+        .allowed()) {
+      throw new TooManyRequestsException();
+    }
+
     User user =
         userRepository
             .findByEmail(request.email())
@@ -165,6 +182,12 @@ public class AuthenticationService {
 
   @Transactional
   public LoginResponse login(LoginRequest request, String userAgent) {
+    if (!rateLimiter
+        .tryAcquire("login:" + request.email(), LOGIN_ATTEMPTS_PER_EMAIL, LOGIN_WINDOW)
+        .allowed()) {
+      throw new TooManyRequestsException();
+    }
+
     Authentication authentication =
         authenticationManager.authenticate(
             new UsernamePasswordAuthenticationToken(request.email(), request.password()));
@@ -192,6 +215,7 @@ public class AuthenticationService {
       String lastName,
       String avatarUrl,
       String userAgent) {
+    email = EmailNormalizer.normalize(email);
     Optional<User> alreadyLinkedUser =
         oauthAccountRepository
             .findByProviderAndProviderUserId(provider, providerUserId)
@@ -210,8 +234,16 @@ public class AuthenticationService {
     User localUser = matchingLocalUser.get();
 
     if (!localUser.isActive()) {
-      // Compte pas encore activé : liaison automatique et activation, sans alerte.
+      // Compte jamais confirmé : Google vient de prouver la possession de l'adresse, le compte est
+      // donc relié et activé. Le mot de passe éventuel est en revanche effacé : il a pu être choisi
+      // par un tiers qui a inscrit cette adresse sans en être titulaire (pré-détournement de
+      // compte). Le titulaire pourra en définir un via « mot de passe oublié ».
       localUser.setActive(true);
+      localUser.setEmailConfirmedAt(Instant.now());
+      localUser.setPasswordHash(null);
+      localUser.setConfirmationTokenHash(null);
+      localUser.setConfirmationTokenExpiresAt(null);
+      userSessionRepository.deleteByUser(localUser);
       userRepository.save(localUser);
       linkOAuthAccount(localUser, provider, providerUserId, email);
       return OAuth2LoginOutcome.loggedIn(issueTokens(localUser, false, userAgent));
@@ -460,7 +492,14 @@ public class AuthenticationService {
   @Transactional
   public void forgotPassword(ForgotPasswordRequest request) {
     // Ne révèle jamais si le compte existe : la réponse HTTP est toujours 200, l'email n'est
-    // envoyé que si un compte correspond.
+    // envoyé que si un compte correspond. Au-delà de la limite d'envois pour cette adresse, la
+    // demande est ignorée silencieusement (même réponse, pour ne rien révéler).
+    if (!rateLimiter
+        .tryAcquire(
+            "forgot-password:" + request.email(), EMAILS_SENT_PER_ADDRESS, EMAIL_SENDING_WINDOW)
+        .allowed()) {
+      return;
+    }
     userRepository
         .findByEmail(request.email())
         .ifPresent(

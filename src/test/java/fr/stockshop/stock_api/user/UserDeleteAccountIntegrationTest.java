@@ -42,9 +42,7 @@ class UserDeleteAccountIntegrationTest {
     String email = "delete-account-" + UUID.randomUUID() + "@test.fr";
     String accessToken = registerActivateAndLogin(email);
 
-    mockMvc
-        .perform(delete("/api/users/me").header("Authorization", "Bearer " + accessToken))
-        .andExpect(status().isNoContent());
+    mockMvc.perform(deleteAccount(accessToken, "Password123!")).andExpect(status().isNoContent());
 
     assertThat(userRepository.findByEmail(email)).isEmpty();
   }
@@ -54,9 +52,7 @@ class UserDeleteAccountIntegrationTest {
     String email = "delete-mail-" + UUID.randomUUID() + "@test.fr";
     String accessToken = registerActivateAndLogin(email);
 
-    mockMvc
-        .perform(delete("/api/users/me").header("Authorization", "Bearer " + accessToken))
-        .andExpect(status().isNoContent());
+    mockMvc.perform(deleteAccount(accessToken, "Password123!")).andExpect(status().isNoContent());
 
     verify(emailService)
         .sendAccountDeletedEmail(
@@ -68,9 +64,7 @@ class UserDeleteAccountIntegrationTest {
     String email = "delete-login-" + UUID.randomUUID() + "@test.fr";
     String accessToken = registerActivateAndLogin(email);
 
-    mockMvc
-        .perform(delete("/api/users/me").header("Authorization", "Bearer " + accessToken))
-        .andExpect(status().isNoContent());
+    mockMvc.perform(deleteAccount(accessToken, "Password123!")).andExpect(status().isNoContent());
 
     mockMvc
         .perform(
@@ -87,13 +81,43 @@ class UserDeleteAccountIntegrationTest {
     String email = "delete-token-" + UUID.randomUUID() + "@test.fr";
     String accessToken = registerActivateAndLogin(email);
 
-    mockMvc
-        .perform(delete("/api/users/me").header("Authorization", "Bearer " + accessToken))
-        .andExpect(status().isNoContent());
+    mockMvc.perform(deleteAccount(accessToken, "Password123!")).andExpect(status().isNoContent());
 
     mockMvc
         .perform(get("/api/users/me").header("Authorization", "Bearer " + accessToken))
         .andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void deletingAccountWithoutPasswordIsRejectedAndKeepsAccount() throws Exception {
+    String email = "delete-nopwd-" + UUID.randomUUID() + "@test.fr";
+    String accessToken = registerActivateAndLogin(email);
+
+    mockMvc
+        .perform(delete("/api/users/me").header("Authorization", "Bearer " + accessToken))
+        .andExpect(status().isBadRequest());
+
+    assertThat(userRepository.findByEmail(email)).isPresent();
+  }
+
+  @Test
+  void deletingAccountWithWrongPasswordIsRejectedAndKeepsAccount() throws Exception {
+    String email = "delete-badpwd-" + UUID.randomUUID() + "@test.fr";
+    String accessToken = registerActivateAndLogin(email);
+
+    mockMvc
+        .perform(deleteAccount(accessToken, "MauvaisMotDePasse"))
+        .andExpect(status().isBadRequest());
+
+    assertThat(userRepository.findByEmail(email)).isPresent();
+  }
+
+  private org.springframework.test.web.servlet.RequestBuilder deleteAccount(
+      String accessToken, String password) throws Exception {
+    return delete("/api/users/me")
+        .header("Authorization", "Bearer " + accessToken)
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(objectMapper.writeValueAsString(Map.of("currentPassword", password)));
   }
 
   private String registerActivateAndLogin(String email) throws Exception {
