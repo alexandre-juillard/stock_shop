@@ -1,6 +1,8 @@
 package fr.stockshop.stock_api.user.controller;
 
+import fr.stockshop.stock_api.security.jwt.JwtAuthenticationFilter;
 import fr.stockshop.stock_api.user.dto.AvatarResponse;
+import fr.stockshop.stock_api.user.dto.ChangePasswordRequest;
 import fr.stockshop.stock_api.user.dto.DeleteAccountRequest;
 import fr.stockshop.stock_api.user.dto.UpdateLocaleRequest;
 import fr.stockshop.stock_api.user.dto.UpdateProfileRequest;
@@ -9,8 +11,10 @@ import fr.stockshop.stock_api.user.dto.UserProfileResponse;
 import fr.stockshop.stock_api.user.entity.User;
 import fr.stockshop.stock_api.user.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -20,6 +24,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -64,6 +69,22 @@ public class UserController {
       @AuthenticationPrincipal User currentUser,
       @Valid @RequestBody UpdateSettingsRequest request) {
     return ResponseEntity.ok(userService.updateSettings(currentUser, request));
+  }
+
+  @PutMapping("/password")
+  @Operation(
+      summary =
+          "Changer le mot de passe du compte connecté (mot de passe actuel exigé). Les autres"
+              + " appareils sont déconnectés.")
+  public ResponseEntity<Void> changePassword(
+      @AuthenticationPrincipal User currentUser,
+      @Valid @RequestBody ChangePasswordRequest request,
+      @Parameter(hidden = true)
+          @RequestAttribute(name = JwtAuthenticationFilter.SESSION_ID_ATTRIBUTE, required = false)
+          UUID currentSessionId) {
+    userService.changePassword(
+        currentUser, request.currentPassword(), request.newPassword(), currentSessionId);
+    return ResponseEntity.noContent().build();
   }
 
   @PostMapping(value = "/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

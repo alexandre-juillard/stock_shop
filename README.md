@@ -76,8 +76,12 @@ et sous leur seuil bas), recettes et liste de courses. À lancer sur une base o�
 pas encore :
 
 ```powershell
-node scripts/charger-donnees-demo.mjs --email moi@exemple.fr --password "MotDePasse123!" --prenom Alex --nom Martin
+node scripts/charger-donnees-demo.mjs --email moi@exemple.fr --prenom Alex --nom Martin
 ```
+
+Le mot de passe du compte est demandé au clavier (saisie masquée) : il ne reste ainsi ni dans
+l'historique du terminal ni dans la liste des processus. Pour un usage non interactif, il peut être
+fourni dans la variable d'environnement `DEMO_PASSWORD`.
 
 ## Tests
 

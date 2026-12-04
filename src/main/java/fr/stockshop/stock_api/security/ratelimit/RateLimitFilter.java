@@ -42,6 +42,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
           Map.entry("/api/auth/logout", new Rule(30, Duration.ofMinutes(5))),
           Map.entry("/api/auth/oauth2/exchange", new Rule(20, Duration.ofMinutes(5))),
           Map.entry("/api/auth/oauth2/link-decision", new Rule(20, Duration.ofMinutes(5))),
+          // Mot de passe actuel exigé : empêche de le deviner avec un jeton d'accès volé.
+          Map.entry("/api/users/me/password", new Rule(10, Duration.ofMinutes(15))),
           Map.entry("/account/confirm", new Rule(20, Duration.ofMinutes(15))),
           Map.entry("/account/reset-password", new Rule(20, Duration.ofMinutes(15))));
 
