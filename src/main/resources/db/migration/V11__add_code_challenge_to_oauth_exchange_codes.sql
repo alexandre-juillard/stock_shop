@@ -5,10 +5,10 @@
 -- échanger le code reçu par deep link. Une application tierce qui intercepte
 -- le deep link ne peut donc pas utiliser le code.
 -- Les codes déjà émis (durée de vie de 2 minutes) ne peuvent pas recevoir de
--- challenge : ils sont supprimés.
+-- challenge : la table est vidée (TRUNCATE, aucune table ne la référence).
 -- =========================================================
 
-DELETE FROM oauth_exchange_codes;
+TRUNCATE TABLE oauth_exchange_codes;
 
 ALTER TABLE oauth_exchange_codes
     ADD COLUMN code_challenge VARCHAR(43) NOT NULL;

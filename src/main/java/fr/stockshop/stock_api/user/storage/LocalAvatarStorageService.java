@@ -3,6 +3,7 @@ package fr.stockshop.stock_api.user.storage;
 import fr.stockshop.stock_api.common.storage.AvatarStorageService;
 import fr.stockshop.stock_api.common.storage.ImageSanitizer;
 import fr.stockshop.stock_api.common.storage.ImageSanitizer.SanitizedImage;
+import fr.stockshop.stock_api.common.storage.StoragePaths;
 import fr.stockshop.stock_api.exception.AvatarFileTooLargeException;
 import fr.stockshop.stock_api.exception.AvatarStorageException;
 import fr.stockshop.stock_api.exception.UnsupportedAvatarFormatException;
@@ -43,7 +44,8 @@ public class LocalAvatarStorageService implements AvatarStorageService {
           imageSanitizer
               .sanitize(fichier.getBytes())
               .orElseThrow(UnsupportedAvatarFormatException::new);
-      Path fichierCible = repertoire.resolve(utilisateurId + "." + image.extension());
+      Path fichierCible =
+          StoragePaths.resolveInside(repertoire, utilisateurId + "." + image.extension());
       Files.createDirectories(repertoire);
       Files.write(fichierCible, image.content());
       nettoyerAnciensFichiers(utilisateurId, fichierCible);
@@ -65,7 +67,7 @@ public class LocalAvatarStorageService implements AvatarStorageService {
     }
 
     try {
-      Files.deleteIfExists(cheminRepertoire().resolve(nomFichier));
+      Files.deleteIfExists(StoragePaths.resolveInside(cheminRepertoire(), nomFichier));
     } catch (IOException ex) {
       throw new AvatarStorageException(ex);
     }

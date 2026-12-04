@@ -187,18 +187,49 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Get current week number
-        id: date
-        run: echo "week=$(date +'%Y-%U')" >> "$GITHUB_OUTPUT"
+      - name: Get current day
+        id: trivy-date
+        run: echo "day=$(date +'%Y-%m-%d')" >> "$GITHUB_OUTPUT"
 
-      - name: Cache Trivy vulnerability database
+      # Bases de vulnérabilités Trivy (OS + Java) mises en cache pour la journée :
+      # elles évoluent quotidiennement, et les registres qui les distribuent
+      # limitent le nombre de téléchargements (erreurs 429 Too Many Requests).
+      - name: Cache Trivy databases
         uses: actions/cache@v4
         with:
-          path: ~/.cache/trivy
-          # La base Trivy évolue quotidiennement, on invalide donc le cache chaque semaine
-          key: trivy-db-${{ steps.date.outputs.week }}
+          path: ${{ github.workspace }}/.cache/trivy
+          key: trivy-db-${{ steps.trivy-date.outputs.day }}
           restore-keys: |
             trivy-db-
+
+      - name: Install Trivy
+        uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514 # v0.2.6
+        with:
+          version: v0.70.0
+          cache: true
+
+      # Télécharge les bases une seule fois, avant les scans, en essayant
+      # plusieurs registres (GHCR, miroir Google, ECR public) et en réessayant
+      # sur une erreur transitoire. Les deux scans ci-dessous réutilisent
+      # ensuite ces bases sans rien retélécharger.
+      - name: Download Trivy databases
+        env:
+          TRIVY_CACHE_DIR: ${{ github.workspace }}/.cache/trivy
+          TRIVY_DB_REPOSITORY: ghcr.io/aquasecurity/trivy-db:2,mirror.gcr.io/aquasec/trivy-db:2,public.ecr.aws/aquasecurity/trivy-db:2
+          TRIVY_JAVA_DB_REPOSITORY: ghcr.io/aquasecurity/trivy-java-db:1,mirror.gcr.io/aquasec/trivy-java-db:1,public.ecr.aws/aquasecurity/trivy-java-db:1
+        run: |
+          for attempt in 1 2 3; do
+            if trivy image --skip-version-check --download-db-only \
+              && trivy image --skip-version-check --download-java-db-only; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "::warning::Téléchargement des bases Trivy échoué (tentative $attempt/3), nouvel essai dans 60 s"
+              sleep 60
+            fi
+          done
+          echo "::error::Impossible de télécharger les bases Trivy après 3 tentatives"
+          exit 1
 
       # Scanne l'image finale (stage "runtime") : OS Alpine + paquets système,
       # en complément du scan OWASP qui ne couvre que les dépendances Maven/npm.
@@ -207,7 +238,12 @@ jobs:
       # même si le scan de blocage plus bas échoue.
       - name: Scan Docker image with Trivy (rapport SARIF)
         uses: aquasecurity/trivy-action@v0.36.0
+        env:
+          TRIVY_SKIP_DB_UPDATE: "true"
+          TRIVY_SKIP_JAVA_DB_UPDATE: "true"
         with:
+          skip-setup-trivy: true
+          cache: false
           image-ref: stock-api:${{ github.sha }}
           format: sarif
           output: trivy-results.sarif
@@ -240,7 +276,12 @@ jobs:
       # sans action possible).
       - name: Scan Docker image with Trivy (gate)
         uses: aquasecurity/trivy-action@v0.36.0
+        env:
+          TRIVY_SKIP_DB_UPDATE: "true"
+          TRIVY_SKIP_JAVA_DB_UPDATE: "true"
         with:
+          skip-setup-trivy: true
+          cache: false
           image-ref: stock-api:${{ github.sha }}
           format: table
           scanners: "vuln"
